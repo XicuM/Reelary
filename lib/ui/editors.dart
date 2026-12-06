@@ -6,12 +6,22 @@ import '../services/geocoding_service.dart';
 
 class _Field {
   final String key, label, hint;
+  final IconData? icon;
   final bool multiline, date, optional;
 
-  /// A fixed set of values to pick from, instead of typing.
-  final List<String>? options;
+  /// Sits beside the next half field, for short values such as sets and reps.
+  final bool half;
+
+  /// A fixed set of values to pick from, by value, with how each shows.
+  final Map<String, String>? options;
   const _Field(this.key, this.label,
-      {this.hint = '', this.multiline = false, this.date = false, this.optional = true, this.options});
+      {this.hint = '',
+      this.icon,
+      this.multiline = false,
+      this.date = false,
+      this.optional = true,
+      this.half = false,
+      this.options});
 }
 
 const _cooklangHint = 'One step per paragraph. Mark ingredients as @flour{200%g} or @salt.';
@@ -27,10 +37,10 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
           'servings': item.recipe?.servings ?? '',
           'equipment': item.recipe?.equipment.join(', ') ?? '',
         },
-        const [
-          _Field('category', 'Meal', options: Recipe.categories),
-          _Field('servings', 'Servings'),
-          _Field('equipment', 'Equipment', hint: 'Separate with commas'),
+        [
+          _Field('category', 'Meal', options: {for (final c in Recipe.categories) c: c}),
+          const _Field('servings', 'Servings', icon: Icons.people_outline),
+          const _Field('equipment', 'Equipment', hint: 'Separate with commas', icon: Icons.blender_outlined),
         ],
         [
           for (final v in item.recipe?.variations ?? <Variation>[])
@@ -41,7 +51,10 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
                   .trim(),
             },
         ],
-        const [_Field('name', 'Variation'), _Field('text', 'Steps', hint: _cooklangHint, multiline: true)],
+        const [
+          _Field('name', 'Variation', icon: Icons.restaurant_menu, hint: 'Leave empty for the original'),
+          _Field('text', 'Steps', hint: _cooklangHint, multiline: true),
+        ],
         'variation',
       ),
     Section.place => (
@@ -50,30 +63,30 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
         const <_Field>[],
         [for (final p in item.places) p.toMap()],
         [
-          _Field('name', 'Name'),
-          _Field('tip', 'What to order or do'),
-          _Field('kind', 'Kind', options: Place.kindIcons.keys.toList()),
-          _Field('address', 'Address'),
-          _Field('city', 'City'),
-          _Field('country', 'Country'),
+          const _Field('name', 'Name', icon: Icons.storefront_outlined),
+          _Field('kind', 'Kind', options: {for (final k in Place.kindIcons.keys) k: Place.kindLabel(k)}),
+          const _Field('tip', 'What to order or do', icon: Icons.lightbulb_outline),
+          const _Field('address', 'Address', icon: Icons.place_outlined),
+          const _Field('city', 'City', icon: Icons.location_city, half: true),
+          const _Field('country', 'Country', icon: Icons.flag_outlined, half: true),
         ],
         'place',
       ),
     Section.workout => (
         'Workout',
         {'focus': item.workout?.focus ?? '', 'equipment': item.workout?.equipment.join(', ') ?? ''},
-        const [
-          _Field('focus', 'Focus', options: Workout.focuses),
-          _Field('equipment', 'Equipment', hint: 'Separate with commas'),
+        [
+          _Field('focus', 'Focus', options: {for (final f in Workout.focuses) f: f}),
+          const _Field('equipment', 'Equipment', hint: 'Separate with commas', icon: Icons.fitness_center),
         ],
         [for (final e in item.workout?.exercises ?? <Exercise>[]) e.toMap()],
         const [
-          _Field('name', 'Exercise'),
-          _Field('sets', 'Sets'),
-          _Field('reps', 'Reps'),
-          _Field('duration', 'Duration'),
-          _Field('rest', 'Rest'),
-          _Field('notes', 'Notes'),
+          _Field('name', 'Exercise', icon: Icons.directions_run),
+          _Field('sets', 'Sets', icon: Icons.layers_outlined, half: true),
+          _Field('reps', 'Reps', icon: Icons.repeat, half: true),
+          _Field('duration', 'Duration', icon: Icons.timer_outlined, half: true),
+          _Field('rest', 'Rest', icon: Icons.hourglass_empty, half: true),
+          _Field('notes', 'Notes', icon: Icons.notes),
         ],
         'exercise',
       ),
@@ -83,13 +96,13 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
         const <_Field>[],
         [for (final e in item.events) e.toMap()],
         const [
-          _Field('name', 'Name'),
-          _Field('start', 'Starts', date: true),
-          _Field('end', 'Ends', date: true),
-          _Field('time', 'Time'),
-          _Field('place', 'Where'),
-          _Field('price', 'Price'),
-          _Field('link', 'Link'),
+          _Field('name', 'Name', icon: Icons.celebration_outlined),
+          _Field('start', 'Starts', date: true, half: true),
+          _Field('end', 'Ends', date: true, half: true),
+          _Field('time', 'Time', icon: Icons.schedule, half: true),
+          _Field('price', 'Price', icon: Icons.sell_outlined, half: true),
+          _Field('place', 'Where', icon: Icons.place_outlined),
+          _Field('link', 'Link', icon: Icons.link),
         ],
         'event',
       ),
@@ -99,11 +112,14 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
         const <_Field>[],
         [for (final w in item.works) w.toMap()],
         [
-          _Field('name', 'Title'),
-          _Field('kind', 'Kind', options: Work.kinds, optional: false),
-          _Field('creator', 'By'),
-          _Field('year', 'Year'),
-          _Field('why', 'Why'),
+          _Field('kind', 'Kind', optional: false, options: {
+            for (final MapEntry(key: k, value: (emoji, _)) in Work.kindInfo.entries)
+              k: '$emoji ${k[0].toUpperCase()}${k.substring(1)}',
+          }),
+          const _Field('name', 'Title', icon: Icons.title),
+          const _Field('creator', 'By', icon: Icons.person_outline, half: true),
+          const _Field('year', 'Year', icon: Icons.event_outlined, half: true),
+          const _Field('why', 'Why save it', icon: Icons.notes),
         ],
         'title',
       ),
@@ -114,7 +130,7 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => _Editor(
-        title: title,
+        title: '${section.icon} ${entries.isEmpty ? 'New' : 'Edit'} ${title.toLowerCase()}',
         header: header,
         headerFields: headerFields,
         entries: entries.isEmpty ? [<String, dynamic>{}] : entries,
@@ -176,13 +192,13 @@ Future<Item?> editDetails(BuildContext context, Item item) async {
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => _Editor(
-        title: 'Details',
+        title: 'Edit details',
         header: {'title': item.title, 'summary': item.summary, 'creator': item.creator ?? '', 'note': item.note ?? ''},
         headerFields: const [
-          _Field('title', 'Title'),
-          _Field('summary', 'Summary', multiline: true),
-          _Field('creator', 'Creator'),
-          _Field('note', 'My note', multiline: true),
+          _Field('title', 'Title', icon: Icons.title),
+          _Field('creator', 'Creator', icon: Icons.person_outline),
+          _Field('summary', 'Summary', icon: Icons.short_text, multiline: true),
+          _Field('note', 'My note', icon: Icons.sticky_note_2_outlined, multiline: true, hint: 'Only you see this'),
         ],
         entries: const [],
         entryFields: const [],
@@ -237,6 +253,9 @@ class _EditorState extends State<_Editor> {
       ].join('\u0001');
   late final String _initial = _snapshot();
 
+  // The entry whose first field takes the keyboard: a fresh one when adding.
+  late int? _focus = widget.entries.length == 1 && widget.entries.first.isEmpty ? 0 : null;
+
   Map<String, TextEditingController> _controllers(Map<String, dynamic> e) => {
         for (final f in widget.entryFields) f.key: TextEditingController(text: e[f.key]?.toString() ?? ''),
       };
@@ -264,59 +283,88 @@ class _EditorState extends State<_Editor> {
     Navigator.pop(context, ({for (final h in _header.entries) h.key: h.value.text.trim()}, entries));
   }
 
-  Widget _field(_Field f, TextEditingController c) {
+  Widget _field(_Field f, TextEditingController c, {bool autofocus = false}) {
     final options = f.options;
+    if (options != null) {
+      // A value from before, such as a typo, stays pickable.
+      final all = {...options, if (c.text.isNotEmpty && !options.containsKey(c.text)) c.text: c.text};
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(f.label, style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final MapEntry(key: value, value: label) in all.entries)
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: c.text == value,
+                    // Tapping the picked one again clears an optional field.
+                    onSelected: (on) => setState(() => c.text = on ? value : (f.optional ? '' : value)),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: options != null
-          ? DropdownButtonFormField<String>(
-              key: ObjectKey(c),
-              // A value from before, such as a typo, stays pickable.
-              initialValue: c.text,
-              decoration: InputDecoration(labelText: f.label),
-              items: [
-                if (f.optional) const DropdownMenuItem(value: '', child: Text('None')),
-                for (final o in [...options, if (c.text.isNotEmpty && !options.contains(c.text)) c.text])
-                  DropdownMenuItem(value: o, child: Text(o)),
-              ],
-              onChanged: (v) => setState(() => c.text = v ?? ''),
-            )
-          : TextField(
-              controller: c,
-              readOnly: f.date,
-              minLines: f.multiline ? 4 : 1,
-              maxLines: f.multiline ? null : 1,
-              onChanged: (_) => setState(() {}),
-              onTap: f.date
-                  ? () async {
-                      final now = DateTime.now();
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: DateTime.tryParse(c.text) ?? now,
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
-                      );
-                      if (picked != null) {
-                        setState(() => c.text = picked.toIso8601String().substring(0, 10));
-                      }
-                    }
-                  : null,
-              decoration: InputDecoration(
-                labelText: f.label,
-                helperText: f.hint.isEmpty ? null : f.hint,
-                helperMaxLines: 2,
-                suffixIcon: !f.date
-                    ? null
-                    : c.text.isEmpty
-                        ? const Icon(Icons.calendar_today_outlined)
-                        : IconButton(
-                            tooltip: 'Clear',
-                            icon: const Icon(Icons.close),
-                            onPressed: () => setState(() => c.clear()),
-                          ),
-              ),
-            ),
+      child: TextField(
+        controller: c,
+        autofocus: autofocus,
+        readOnly: f.date,
+        minLines: f.multiline ? 4 : 1,
+        maxLines: f.multiline ? null : 1,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (_) => setState(() {}),
+        onTap: f.date
+            ? () async {
+                final now = DateTime.now();
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: DateTime.tryParse(c.text) ?? now,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime(2100),
+                );
+                if (picked != null) {
+                  setState(() => c.text = picked.toIso8601String().substring(0, 10));
+                }
+              }
+            : null,
+        decoration: InputDecoration(
+          labelText: f.label,
+          border: const OutlineInputBorder(),
+          alignLabelWithHint: f.multiline,
+          prefixIcon: f.date ? const Icon(Icons.calendar_today_outlined) : (f.icon == null ? null : Icon(f.icon)),
+          helperText: f.hint.isEmpty ? null : f.hint,
+          helperMaxLines: 2,
+          suffixIcon: f.date && c.text.isNotEmpty
+              ? IconButton(tooltip: 'Clear', icon: const Icon(Icons.close), onPressed: () => setState(() => c.clear()))
+              : null,
+        ),
+      ),
     );
+  }
+
+  /// [fields] in order, with each pair of half fields side by side.
+  List<Widget> _fields(List<_Field> fields, Map<String, TextEditingController> controllers, {bool focus = false}) {
+    final firstText = fields.where((f) => f.options == null).firstOrNull;
+    Widget one(_Field f) => _field(f, controllers[f.key]!, autofocus: focus && f == firstText);
+    return [
+      for (var i = 0; i < fields.length; i++)
+        if (fields[i].half && i + 1 < fields.length && fields[i + 1].half)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [Expanded(child: one(fields[i])), const SizedBox(width: 12), Expanded(child: one(fields[++i]))],
+          )
+        else
+          one(fields[i]),
+    ];
   }
 
   Future<void> _confirmDiscard() async {
@@ -345,47 +393,79 @@ class _EditorState extends State<_Editor> {
   }
 
   Widget _scaffold() {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text('Edit ${widget.title.toLowerCase()}'),
-        actions: [TextButton(onPressed: _done, child: const Text('Save'))],
+        title: Text(widget.title),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilledButton(onPressed: _done, child: const Text('Save')),
+          ),
+        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
         children: [
-          for (final f in widget.headerFields) _field(f, _header[f.key]!),
+          ..._fields(widget.headerFields, _header),
+          if (widget.headerFields.isNotEmpty && widget.entryFields.isNotEmpty) const SizedBox(height: 8),
           for (var i = 0; i < _entries.length; i++)
             Card(
               margin: const EdgeInsets.only(bottom: 12),
+              color: Colors.transparent,
+              // The app's card theme has no border: draw one to set entries apart.
+              shape: RoundedRectangleBorder(
+                side: BorderSide(color: theme.colorScheme.outlineVariant),
+                borderRadius: BorderRadius.circular(16),
+              ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Column(
                   children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Column(children: [for (final f in widget.entryFields) _field(f, _entries[i].$2[f.key]!)]),
+                    // A lone entry needs no name or delete: clearing it removes it.
+                    if (_entries.length > 1)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              switch (_entries[i].$2['name']?.text.trim()) {
+                                final String name when name.isNotEmpty => name,
+                                _ => '${widget.entryName[0].toUpperCase()}${widget.entryName.substring(1)} ${i + 1}',
+                              },
+                              style: theme.textTheme.titleSmall,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove ${widget.entryName}',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => setState(() {
+                              for (final c in _entries.removeAt(i).$2.values) {
+                                c.dispose();
+                              }
+                            }),
+                          ),
+                        ],
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Remove ${widget.entryName}',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => setState(() {
-                        for (final c in _entries.removeAt(i).$2.values) {
-                          c.dispose();
-                        }
-                      }),
+                    Padding(
+                      padding: EdgeInsets.only(right: 12, top: _entries.length > 1 ? 4 : 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: _fields(widget.entryFields, _entries[i].$2, focus: i == _focus),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
           if (widget.entryFields.isNotEmpty)
-            OutlinedButton.icon(
-              onPressed: () => setState(() => _entries.add(({}, _controllers({})))),
+            FilledButton.tonalIcon(
+              onPressed: () => setState(() {
+                _entries.add(({}, _controllers({})));
+                _focus = _entries.length - 1;
+              }),
               icon: const Icon(Icons.add),
-              label: Text('Add ${widget.entryName}'),
+              label: Text(_entries.isEmpty ? 'Add ${widget.entryName}' : 'Add another ${widget.entryName}'),
             ),
         ],
       ),

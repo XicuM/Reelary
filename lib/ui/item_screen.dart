@@ -40,12 +40,15 @@ class _ItemScreenState extends State<ItemScreen> {
     final type = await showDialog<ContentType>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Read again as…'),
+        title: const Text('Re-extract'),
         children: [
           for (final t in ContentType.values)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, t),
-              child: Text(t.section == null ? '${t.icon} Everything it finds' : '${t.icon} Just the ${t.label.toLowerCase()}'),
+            ListTile(
+              leading: Text(t.icon, style: const TextStyle(fontSize: 22)),
+              title: Text(t.section == null ? 'Everything it finds' : t.label),
+              subtitle: t.section == null ? const Text('Replaces every section') : null,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              onTap: () => Navigator.pop(context, t),
             ),
         ],
       ),
@@ -116,24 +119,25 @@ class _ItemScreenState extends State<ItemScreen> {
             icon: Icon(Platform.isLinux ? Icons.copy_outlined : Icons.share_outlined),
             onPressed: () => _share(item),
           ),
-          PopupMenuButton<Object>(
+          PopupMenuButton<String>(
             tooltip: 'More',
             onSelected: (v) => switch (v) {
               'edit' => _edit(() => editDetails(context, item)),
               'reread' => _reread(item),
               'delete' => _delete(item),
-              final Section s => _edit(() => editSection(context, s, item)),
               _ => null,
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(value: 'edit', child: Text('Edit details')),
-              if (item.media.isNotEmpty && !_busy) const PopupMenuItem(value: 'reread', child: Text('Read again…')),
-              if (missing.isNotEmpty) const PopupMenuDivider(),
-              for (final s in missing) PopupMenuItem(value: s, child: Text('Add ${s.icon} ${s.heading.toLowerCase()}')),
+              const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit details'))),
+              if (item.media.isNotEmpty && !_busy)
+                const PopupMenuItem(value: 'reread', child: ListTile(leading: Icon(Icons.auto_awesome_outlined), title: Text('Re-extract…'))),
               const PopupMenuDivider(),
               PopupMenuItem(
                 value: 'delete',
-                child: Text('Delete item', style: TextStyle(color: theme.colorScheme.error)),
+                child: ListTile(
+                  leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
+                  title: Text('Delete item', style: TextStyle(color: theme.colorScheme.error)),
+                ),
               ),
             ],
           ),
@@ -196,9 +200,15 @@ class _ItemScreenState extends State<ItemScreen> {
                             onSelected: (v) => v == 'edit'
                                 ? _edit(() => editSection(context, section, item))
                                 : _removeSection(messenger, section, item),
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'edit', child: Text('Edit')),
-                              PopupMenuItem(value: 'remove', child: Text('Remove section')),
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit'))),
+                              PopupMenuItem(
+                                value: 'remove',
+                                child: ListTile(
+                                  leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
+                                  title: Text('Remove section', style: TextStyle(color: theme.colorScheme.error)),
+                                ),
+                              ),
                             ],
                           ),
                         ],
@@ -211,6 +221,29 @@ class _ItemScreenState extends State<ItemScreen> {
                   ),
                 ),
               ),
+          if (missing.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Add a section', style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final s in missing)
+                        ActionChip(
+                          avatar: Text(s.icon),
+                          label: Text(s.heading),
+                          onPressed: () => _edit(() => editSection(context, s, item)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           if (item.note != null)
             Card(
               margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),

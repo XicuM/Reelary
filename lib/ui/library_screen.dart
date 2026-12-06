@@ -696,9 +696,15 @@ class _CollectionCard extends StatelessWidget {
         tooltip: 'More',
         icon: const Icon(Icons.more_vert, size: 20),
         onSelected: (v) => v == 'edit' ? editCollection(context, collection) : deleteCollectionWithUndo(context, collection),
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'edit', child: Text('Edit')),
-          PopupMenuItem(value: 'delete', child: Text('Delete')),
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit'))),
+          PopupMenuItem(
+            value: 'delete',
+            child: ListTile(
+              leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+              title: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          ),
         ],
       ),
     );
@@ -795,9 +801,18 @@ class _ItemCard extends StatelessWidget {
         onSelected: (v) => v == 'collections'
             ? editItemCollections(context, item)
             : deleteWithUndo(ScaffoldMessenger.of(context), item),
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'collections', child: Text('Collections…')),
-          PopupMenuItem(value: 'delete', child: Text('Delete')),
+        itemBuilder: (_) => [
+          const PopupMenuItem(
+            value: 'collections',
+            child: ListTile(leading: Icon(Icons.collections_bookmark_outlined), title: Text('Collections…')),
+          ),
+          PopupMenuItem(
+            value: 'delete',
+            child: ListTile(
+              leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+              title: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          ),
         ],
       ),
     );

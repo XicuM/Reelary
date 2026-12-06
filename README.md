@@ -104,7 +104,7 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
 ### Saving
 -   **Share to App**: Share an Instagram Reel, a TikTok video, photos, videos or .cook files to Reelary, choose a type (or leave it on Auto) and tap Save
 -   **Add button**: Paste a link (the paste button fills it from your clipboard), or pick photos, videos or .cook files
--   **Read again**: From an item's ⋮ menu, re-run Gemini on its saved media, for everything or one type only
+-   **Re-extract**: From an item's ⋮ menu, re-run Gemini on its saved media, for everything or one type only
 -   **Failed saves**: Stay on screen with Retry until you dismiss them
 
 ### Browsing
