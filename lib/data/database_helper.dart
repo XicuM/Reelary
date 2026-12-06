@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -9,7 +10,7 @@ import '../models/tag.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
-  static Database? _database;
+  static Future<Database>? _database;
 
   DatabaseHelper._init();
 
@@ -22,11 +23,7 @@ class DatabaseHelper {
     _database = null;
   }
 
-  Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDB(_dbName);
-    return _database!;
-  }
+  Future<Database> get database => _database ??= _initDB(_dbName);
 
   Future<Database> _initDB(String filePath) async {
     // Initialize FFI for desktop platforms
@@ -312,7 +309,8 @@ CREATE TABLE places (
 
   Future close() async {
     final db = await instance.database;
-    db.close();
+    await db.close();
+    _database = null;
   }
 
   // Folder operations
@@ -354,25 +352,25 @@ CREATE TABLE places (
 
   Future<int> deleteFolder(int id) async {
     final db = await instance.database;
-    // First, set folderId to null for all recipes and places in this folder
-    await db.update(
-      'recipes',
-      {'folderId': null},
-      where: 'folderId = ?',
-      whereArgs: [id],
-    );
-    await db.update(
-      'places',
-      {'folderId': null},
-      where: 'folderId = ?',
-      whereArgs: [id],
-    );
-    // Then delete the folder
-    return await db.delete(
-      'folders',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      await txn.update(
+        'recipes',
+        {'folderId': null},
+        where: 'folderId = ?',
+        whereArgs: [id],
+      );
+      await txn.update(
+        'places',
+        {'folderId': null},
+        where: 'folderId = ?',
+        whereArgs: [id],
+      );
+      return await txn.delete(
+        'folders',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
   }
 
   Future<List<Recipe>> readRecipesByFolder(int? folderId) async {
@@ -539,19 +537,23 @@ CREATE TABLE places (
 
   Future<int> deleteTag(int id) async {
     final db = await instance.database;
-    // Remove tag from all places
-    final places = await readAllPlaces();
-    for (var place in places) {
-      if (place.tagIds.contains(id)) {
-        final updatedTagIds = place.tagIds.where((tid) => tid != id).toList();
-        await updatePlace(place.copyWith(tagIds: updatedTagIds));
+    return db.transaction((txn) async {
+      final rows = await txn.query('places', columns: ['id', 'tagIds']);
+      for (final row in rows) {
+        final tagIds = List<int>.from(jsonDecode(row['tagIds'] as String) as List);
+        if (!tagIds.contains(id)) continue;
+        await txn.update(
+          'places',
+          {'tagIds': jsonEncode(tagIds.where((tid) => tid != id).toList())},
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
       }
-    }
-    // Delete the tag
-    return await db.delete(
-      'tags',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+      return await txn.delete(
+        'tags',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
   }
 }

@@ -24,8 +24,8 @@ class Location {
     return Location(
       name: map['name'] as String,
       address: map['address'] as String?,
-      latitude: map['latitude'] as double?,
-      longitude: map['longitude'] as double?,
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
     );
   }
 
