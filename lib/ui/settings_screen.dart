@@ -177,12 +177,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         helperText: 'Get your key from ai.google.dev',
                         helperMaxLines: 2,
                       ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Gemini API key is required';
-                        }
-                        return null;
-                      },
                     ),
 
                     const SizedBox(height: 24),
@@ -212,12 +206,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         helperText: 'Get your key from rapidapi.com',
                         helperMaxLines: 2,
                       ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'RapidAPI key is required';
-                        }
-                        return null;
-                      },
                     ),
 
                     const SizedBox(height: 32),
