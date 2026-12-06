@@ -14,6 +14,7 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
 - ✨ **Auto or chosen type**: Gemini fills every section it clearly finds, or only the type you pick when saving
 - 🗺️ **Map view**: Switch any list to a map that keeps your search, collection and place-kind filters, and opens where you are when you have saved places nearby
 - 📁 **Collections**: Group items into emoji collections; an item can be in several
+- 🖥️ **Fits any screen**: A bottom bar on phones, a side rail when held sideways, and a sidebar with the search and tabs on wide windows; on short screens the search and filters scroll away, and items show their media beside the details
 - 🎨 **Your colours**: Light, dark or system mode, and an accent picked in Settings; otherwise it follows Material You on Android or the current Omarchy theme on Linux, live
 - ✅ **Tick things off**: Recipe steps, workout exercises, and books or films you have finished
 - 📅 **Events**: Add saved events to your calendar
