@@ -62,7 +62,12 @@ jobs:
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release
+        # A tag sets the version name (v0.2.0 -> 0.2.0); every build gets a
+        # rising build number so Android installs it as an update.
+        run: |
+          args="--build-number=${{ github.run_number }}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then args="$args --build-name=${GITHUB_REF_NAME#v}"; fi
+          flutter build apk --release $args
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
