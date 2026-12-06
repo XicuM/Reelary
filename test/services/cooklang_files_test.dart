@@ -21,7 +21,7 @@ void main() {
       title: 'Overnight Oats',
       origin: 'reel-oats',
       createdAt: DateTime(2024),
-      recipe: Recipe(category: 'Breakfast', servings: '2', variations: [
+      recipe: Recipe(category: 'Breakfast', servings: '2', equipment: ['jar', 'spoon'], variations: [
         Variation(
           name: 'Strawberry',
           ingredients: [Ingredient(name: 'oats', quantity: '100', unit: 'g')],
@@ -48,13 +48,14 @@ void main() {
     expect(File(join(dir.path, 'Overnight Oats', 'Chocolate.cook')).existsSync(), isTrue);
     expect(File(join(dir.path, 'Cheese Toast', 'Original.cook')).existsSync(), isTrue);
 
-    expect(await importRecipesFromDirectory(dir.path), 2);
+    expect(await importRecipesFromDirectory(dir.path), (imported: 2, failed: 0));
     final byTitle = {for (final i in await Db.instance.readItems()) i.title: i};
 
     final importedOats = byTitle['Overnight Oats']!;
     expect(importedOats.origin, 'reel-oats');
     expect(importedOats.recipe!.category, 'Breakfast');
     expect(importedOats.recipe!.servings, '2');
+    expect(importedOats.recipe!.equipment, ['jar', 'spoon']);
     expect(importedOats.recipe!.variations.map((v) => v.name), ['Chocolate', 'Strawberry']);
     final strawberry = importedOats.recipe!.variations.firstWhere((v) => v.name == 'Strawberry');
     expect(strawberry.steps, ['Mix oats with milk.', 'Top with strawberries.']);
@@ -63,7 +64,17 @@ void main() {
 
     expect(byTitle['Cheese Toast']!.recipe!.variations.first.steps, ['Toast the bread.']);
 
-    expect(await importRecipesFromDirectory(dir.path), 0);
+    expect(await importRecipesFromDirectory(dir.path), (imported: 0, failed: 0));
+    dir.deleteSync(recursive: true);
+  });
+
+  test('imports loose .cook files and skips ones it cannot read', () async {
+    final dir = Directory.systemTemp.createTempSync('cooklang_test');
+    File(join(dir.path, 'Pancakes.cook')).writeAsStringSync('Whisk @eggs{2} with @milk{200%ml}.');
+    File(join(dir.path, 'Broken.cook')).writeAsBytesSync([0xff, 0xfe, 0xfd]);
+
+    expect(await importRecipesFromDirectory(dir.path), (imported: 1, failed: 1));
+    expect((await Db.instance.readItems()).single.title, 'Pancakes');
     dir.deleteSync(recursive: true);
   });
 }

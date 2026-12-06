@@ -45,6 +45,7 @@ Future<int> exportRecipesToDirectory(String dir, List<Item> items) async {
           'variation': v.name,
           'category': recipe.category,
           'servings': recipe.servings,
+          if (recipe.equipment.isNotEmpty) 'equipment': recipe.equipment.join(', '),
           if (item.origin != null) 'origin': item.origin!,
           if (item.sourceUrl != null) 'source': item.sourceUrl!,
         },
@@ -82,24 +83,39 @@ Future<Item> readCooklangItem(List<String> paths) async {
     createdAt: DateTime.now(),
     origin: meta['origin'] ?? 'cook:$title',
     sourceUrl: meta['source'],
-    recipe: Recipe(category: meta['category'] ?? '', servings: meta['servings'] ?? '', variations: variations),
+    recipe: Recipe(
+      category: meta['category'] ?? '',
+      servings: meta['servings'] ?? '',
+      equipment: [for (final e in (meta['equipment'] ?? '').split(',')) if (e.trim().isNotEmpty) e.trim()],
+      variations: variations,
+    ),
   );
 }
 
-/// Imports each subfolder of [dir] that holds .cook files as one recipe, and
-/// returns how many were new.
-Future<int> importRecipesFromDirectory(String dir) async {
-  var count = 0;
+/// Imports each subfolder of [dir] that holds .cook files as one recipe,
+/// and each .cook file directly in [dir] as a recipe of its own. Returns how
+/// many were new and how many could not be read.
+Future<({int imported, int failed})> importRecipesFromDirectory(String dir) async {
+  bool isCook(FileSystemEntity f) => f is File && f.path.endsWith('.cook');
+  final recipes = <List<String>>[];
   await for (final entry in Directory(dir).list()) {
-    if (entry is! Directory) continue;
-    final files = await entry.list().where((f) => f is File && f.path.endsWith('.cook')).map((f) => f.path).toList();
-    if (files.isEmpty) continue;
-    try {
-      await importItem(files);
-      count++;
-    } on AlreadySaved {
-      continue;
+    if (isCook(entry)) {
+      recipes.add([entry.path]);
+    } else if (entry is Directory) {
+      final files = await entry.list().where(isCook).map((f) => f.path).toList();
+      if (files.isNotEmpty) recipes.add(files);
     }
   }
-  return count;
+  var imported = 0, failed = 0;
+  for (final files in recipes) {
+    try {
+      await importItem(files);
+      imported++;
+    } on AlreadySaved {
+      continue;
+    } catch (_) {
+      failed++;
+    }
+  }
+  return (imported: imported, failed: failed);
 }
