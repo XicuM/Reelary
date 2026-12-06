@@ -25,11 +25,8 @@ class Db {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
-    final dir = await getDatabasesPath();
-    // The separate recipes and places tables lived in recipes.db.
-    await deleteDatabase(join(dir, 'recipes.db'));
     return openDatabase(
-      _name == inMemoryDatabasePath ? _name : join(dir, _name),
+      _name == inMemoryDatabasePath ? _name : join(await getDatabasesPath(), _name),
       version: 1,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, _) async {

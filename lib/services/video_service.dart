@@ -7,12 +7,8 @@ import 'package:path/path.dart' as path;
 class VideoService {
   /// Generates a thumbnail from a video file
   Future<String?> generateThumbnail(String videoPath) async {
-    final appDir = await getApplicationDocumentsDirectory();
-    final thumbnailDir = Directory('${appDir.path}/thumbnails');
-
-    if (!await thumbnailDir.exists()) {
-      await thumbnailDir.create(recursive: true);
-    }
+    final thumbnailDir =
+        await Directory('${(await getApplicationSupportDirectory()).path}/thumbnails').create(recursive: true);
 
     final videoFileName = path.basenameWithoutExtension(videoPath);
     final thumbnailPath = '${thumbnailDir.path}/$videoFileName.jpg';
