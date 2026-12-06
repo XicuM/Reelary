@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/item.dart';
@@ -23,9 +24,9 @@ class PlacesMap extends StatefulWidget {
 }
 
 class _PlacesMapState extends State<PlacesMap> {
-  GoogleMapController? _controller;
+  final _controller = MapController();
   ({Place place, Item item})? _selected;
-  bool _located = false;
+  LatLng? _here;
 
   List<({Place place, Item item})> get _pins => [
         for (final item in widget.items)
@@ -33,55 +34,38 @@ class _PlacesMapState extends State<PlacesMap> {
             if (place.onMap && (widget.kind == null || place.kind == widget.kind)) (place: place, item: item),
       ];
 
-  LatLngBounds _bounds(List<LatLng> points) {
-    var sw = points.first, ne = points.first;
-    for (final p in points) {
-      sw = LatLng(
-          p.latitude < sw.latitude ? p.latitude : sw.latitude, p.longitude < sw.longitude ? p.longitude : sw.longitude);
-      ne = LatLng(
-          p.latitude > ne.latitude ? p.latitude : ne.latitude, p.longitude > ne.longitude ? p.longitude : ne.longitude);
-    }
-    return LatLngBounds(southwest: sw, northeast: ne);
-  }
-
-  /// Starts on the user if any pin is within 30 km of them, else shows every pin.
-  Future<void> _frame(GoogleMapController controller, List<LatLng> points) async {
-    if (widget.nearMe) {
-      try {
-        var permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.whileInUse || permission == LocationPermission.always) {
-          if (mounted) setState(() => _located = true);
-          final here = await Geolocator.getLastKnownPosition() ??
-              await Geolocator.getCurrentPosition(
-                  locationSettings: const LocationSettings(timeLimit: Duration(seconds: 5)));
-          if (points
-              .any((p) => Geolocator.distanceBetween(here.latitude, here.longitude, p.latitude, p.longitude) < 30000)) {
-            await controller.animateCamera(CameraUpdate.newLatLngZoom(LatLng(here.latitude, here.longitude), 14));
-            return;
-          }
-        }
-      } catch (e) {
-        debugPrint('Could not find the current location: $e');
+  /// Moves to the user if any pin is within 30 km of them; the map starts on every pin.
+  Future<void> _locate(List<LatLng> points) async {
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+      if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) return;
+      final pos = await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(timeLimit: Duration(seconds: 5)));
+      final here = LatLng(pos.latitude, pos.longitude);
+      if (!mounted) return;
+      setState(() => _here = here);
+      if (points
+          .any((p) => Geolocator.distanceBetween(here.latitude, here.longitude, p.latitude, p.longitude) < 30000)) {
+        _controller.move(here, 14);
       }
-    }
-    if (points.length > 1) {
-      await Future.delayed(const Duration(milliseconds: 100));
-      await controller.animateCamera(CameraUpdate.newLatLngBounds(_bounds(points), 50));
+    } catch (e) {
+      debugPrint('Could not find the current location: $e');
     }
   }
 
-  static double _hue(String kind) => switch (kind) {
-        'Eat & drink' => BitmapDescriptor.hueOrange,
-        'Sights' => BitmapDescriptor.hueViolet,
-        'Outdoors' => BitmapDescriptor.hueGreen,
-        'Activities' => BitmapDescriptor.hueAzure,
-        _ => BitmapDescriptor.hueRed,
+  static Color _color(String kind) => switch (kind) {
+        'Eat & drink' => Colors.orange,
+        'Sights' => Colors.deepPurple,
+        'Outdoors' => Colors.green,
+        'Activities' => Colors.lightBlue,
+        _ => Colors.red,
       };
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -101,25 +85,52 @@ class _PlacesMapState extends State<PlacesMap> {
     final selected = pins.any((p) => p.place == _selected?.place) ? _selected : null;
     return Stack(
       children: [
-        GoogleMap(
-          initialCameraPosition: CameraPosition(target: points.first, zoom: pins.length == 1 ? 15 : 12),
-          onMapCreated: (controller) {
-            _controller = controller;
-            _frame(controller, points);
-          },
-          markers: {
-            for (var i = 0; i < pins.length; i++)
-              Marker(
-                markerId: MarkerId('$i'),
-                position: points[i],
-                icon: BitmapDescriptor.defaultMarkerWithHue(_hue(pins[i].place.kind)),
-                infoWindow: InfoWindow(title: pins[i].place.name),
-                onTap: () => setState(() => _selected = pins[i]),
-              ),
-          },
-          myLocationEnabled: _located,
-          myLocationButtonEnabled: _located,
-          mapToolbarEnabled: false,
+        FlutterMap(
+          mapController: _controller,
+          options: MapOptions(
+            initialCenter: points.first,
+            initialZoom: 15,
+            initialCameraFit: points.length > 1
+                ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(points), padding: const EdgeInsets.all(50))
+                : null,
+            onMapReady: widget.nearMe ? () => _locate(points) : null,
+          ),
+          children: [
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'com.example.reelary',
+            ),
+            MarkerLayer(
+              markers: [
+                if (_here != null)
+                  Marker(
+                    point: _here!,
+                    width: 18,
+                    height: 18,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.blue,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                      ),
+                    ),
+                  ),
+                for (var i = 0; i < pins.length; i++)
+                  Marker(
+                    point: points[i],
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.topCenter,
+                    child: GestureDetector(
+                      onTap: () => setState(() => _selected = pins[i]),
+                      child: Icon(Icons.location_on, size: 40, color: _color(pins[i].place.kind)),
+                    ),
+                  ),
+              ],
+            ),
+            // Bottom left, clear of the + button.
+            SimpleAttributionLayer.singleLink(text: '© OpenStreetMap contributors', alignment: Alignment.bottomLeft),
+          ],
         ),
         if (selected != null)
           Positioned(

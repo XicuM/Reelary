@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -126,7 +124,7 @@ class _PlacesBody extends StatelessWidget {
               onPressed: () => _open(place.mapsUrl),
             ),
           ),
-        if ((Platform.isAndroid || Platform.isIOS) && item.places.any((p) => p.onMap))
+        if (item.places.any((p) => p.onMap))
           TextButton.icon(
             onPressed: () => Navigator.push(
               context,

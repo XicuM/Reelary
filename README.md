@@ -64,26 +64,7 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
     2. Subscribe to [Instagram Looter](https://rapidapi.com/irrors-apis/api/instagram-looter2) (has free tier)
     3. Copy your API key from the dashboard
     
-    **c) Google Maps API Key**
-    1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-    2. Create a new project or select an existing one
-    3. Enable the Maps SDK for Android and iOS
-    4. Create credentials (API Key)
-    5. Restrict the API key to your app's package name for security
-    
-    **For Android:** Open `android/app/src/main/AndroidManifest.xml` and replace `YOUR_API_KEY_HERE`:
-    ```xml
-    <meta-data
-        android:name="com.google.android.geo.API_KEY"
-        android:value="YOUR_GOOGLE_MAPS_API_KEY" />
-    ```
-    
-    **For iOS:** Open `ios/Runner/AppDelegate.swift` and replace `YOUR_API_KEY_HERE`:
-    ```swift
-    GMSServices.provideAPIKey("YOUR_GOOGLE_MAPS_API_KEY")
-    ```
-    
-    **d) Add your keys in the app**
+    **c) Add your keys in the app**
     Paste the Gemini and RapidAPI keys into Settings. They are kept in the
     platform's secure storage (Android Keystore, the iOS Keychain, or the
     Secret Service keyring on Linux), never in the app's files.

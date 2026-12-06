@@ -443,11 +443,10 @@ class _LibraryState extends State<_Library> {
       for (final s in Section.values)
         if (inCollection.any((i) => i.sections.contains(s))) s
     ];
-    // The map needs at least one located place among the matches, and a phone.
+    // The map needs at least one located place among the matches.
     final hasPlaces =
         inCollection.any((i) => (query.isEmpty || i.searchText.contains(query)) && i.places.any((p) => p.onMap));
-    final canMap = hasPlaces && (Platform.isAndroid || Platform.isIOS);
-    final map = _map && canMap;
+    final map = _map && hasPlaces;
     // On the map only places count, and they narrow down by kind, not city.
     final section = map ? Section.place : (sections.contains(_section) ? _section : null);
     final facets = map
@@ -542,15 +541,13 @@ class _LibraryState extends State<_Library> {
                 padding: const EdgeInsets.only(right: 8),
                 child: IconButton(
                   isSelected: map,
-                  tooltip: !canMap ? 'The map is only on phones' : (map ? 'Show list' : 'Show map'),
+                  tooltip: map ? 'Show list' : 'Show map',
                   icon: const Icon(Icons.map_outlined),
                   selectedIcon: const Icon(Icons.grid_view),
-                  onPressed: canMap
-                      ? () => setState(() {
-                            _map = !map;
-                            _facet = null;
-                          })
-                      : null,
+                  onPressed: () => setState(() {
+                    _map = !map;
+                    _facet = null;
+                  }),
                 ),
               ),
           ],

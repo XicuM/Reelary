@@ -4,17 +4,8 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
-import java.util.Properties
-import java.io.FileInputStream
-import java.io.File as JavaFile
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
-val env = Properties()
-val envFile = JavaFile(rootProject.projectDir.parentFile, ".env")
-if (envFile.exists()) {
-    env.load(FileInputStream(envFile))
-}
 
 android {
     namespace = "com.example.reelary"
@@ -38,7 +29,6 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["googleMapsApiKey"] = env.getProperty("GOOGLE_MAPS_API_KEY") ?: ""
     }
 
 
