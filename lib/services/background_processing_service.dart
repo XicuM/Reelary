@@ -37,10 +37,6 @@ class BackgroundProcessingService {
   final _progressAndStatusController = StreamController<ProcessingState?>.broadcast();
   Stream<ProcessingState?> get progressStream => _progressAndStatusController.stream;
 
-  // Track if service is running locally for Desktop
-  bool _isDesktopServiceRunning = false;
-  bool get isDesktopServiceRunning => _isDesktopServiceRunning;
-
   Future<void> initialize() async {
     // Only initialize background service on Android/iOS
     if (Platform.isAndroid || Platform.isIOS) {
@@ -147,13 +143,17 @@ class BackgroundProcessingService {
   }
 
   Future<void> startService() async {
+    if (Platform.isAndroid) {
+      // Asks once, on the first save; does nothing when already answered.
+      await FlutterLocalNotificationsPlugin()
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
+    }
     if (Platform.isAndroid || Platform.isIOS) {
         final service = FlutterBackgroundService();
         if (!await service.isRunning()) {
           await service.startService();
         }
-    } else {
-       _isDesktopServiceRunning = true;
     }
   }
 
@@ -166,8 +166,6 @@ class BackgroundProcessingService {
         if (await service.isRunning()) {
           service.invoke('stopService');
         }
-    } else {
-        _isDesktopServiceRunning = false;
     }
   }
   

@@ -23,19 +23,24 @@ final _changes = StreamController<void>.broadcast();
 Stream<void> get libraryChanges => _changes.stream;
 
 Future<void> _queue = Future.value();
+int _waiting = 0;
 
 /// Saves one item with [importItem], showing progress and errors in the
 /// notification. Runs one at a time, in the order requested. Returns whether
 /// the item was saved.
-Future<bool> ingest(List<String> inputs, {ContentType type = ContentType.auto, Item? replacing}) {
+Future<bool> ingest(List<String> inputs,
+    {ContentType type = ContentType.auto, Item? replacing, Set<int> collectionIds = const {}}) {
+  _waiting++;
   final result = _queue.then((_) async {
+    _waiting--;
     final bg = BackgroundProcessingService();
-    await bg.startService();
     try {
-      final saved = await importItem(inputs, type: type, replacing: replacing);
+      await bg.startService();
+      final saved = await importItem(inputs, type: type, replacing: replacing, collectionIds: collectionIds);
       final found = saved.sections.map((s) => s.icon).join(' ');
       bg.updateNotification(title: 'Saved $found', content: saved.title);
-      await Future.delayed(const Duration(seconds: 2));
+      // Leave the result up for a moment, unless the next save replaces it.
+      if (_waiting == 0) await Future.delayed(const Duration(seconds: 2));
       return true;
     } catch (e) {
       bg.updateNotification(title: 'Could not save', content: e.toString().replaceFirst('Exception: ', ''));
@@ -45,7 +50,8 @@ Future<bool> ingest(List<String> inputs, {ContentType type = ContentType.auto, I
       await bg.stopService();
     }
   });
-  _queue = result;
+  // A failed save must not stop the ones queued after it.
+  _queue = result.then((_) {}, onError: (_) {});
   return result;
 }
 
@@ -53,9 +59,13 @@ Future<bool> ingest(List<String> inputs, {ContentType type = ContentType.auto, I
 ///
 /// [inputs] is one Instagram/TikTok link, local images and videos, or .cook
 /// files (one per variation). [type] other than auto looks only for that
-/// section. [replacing] is read again: its content is swapped for the new
-/// one, and it keeps its id, date, collections, note and source.
-Future<Item> importItem(List<String> inputs, {ContentType type = ContentType.auto, Item? replacing}) async {
+/// section. [replacing] is read again: with [ContentType.auto] its content
+/// is swapped for the new one, keeping its id, date, collections, note and
+/// source; with another type only that section is replaced and the rest of
+/// the item stays. Either way the item is as it is when the new content is
+/// saved, so edits made meanwhile stay. A new item goes into [collectionIds].
+Future<Item> importItem(List<String> inputs,
+    {ContentType type = ContentType.auto, Item? replacing, Set<int> collectionIds = const {}}) async {
   void step(String content, int progress) => BackgroundProcessingService().updateNotification(
         title: 'Saving',
         content: content,
@@ -130,14 +140,27 @@ Future<Item> importItem(List<String> inputs, {ContentType type = ContentType.aut
     }
 
     if (replacing != null) {
+      final current = await Db.instance.readItem(replacing.id!);
+      if (current == null) throw Exception('This item was deleted.');
+      item = switch (type.section) {
+        null => item,
+        Section.recipe => current.copyWith(recipe: item.recipe),
+        Section.place => current.copyWith(places: item.places),
+        Section.workout => current.copyWith(workout: item.workout),
+        Section.event => current.copyWith(events: item.events),
+        Section.work => current.copyWith(works: item.works),
+      }
+          .copyWith(media: item.media, thumbnail: item.thumbnail, caption: item.caption);
       item = item.copyWith(
-        id: replacing.id,
-        createdAt: replacing.createdAt,
-        collectionIds: replacing.collectionIds,
-        note: replacing.note,
-        origin: replacing.origin,
-        sourceUrl: replacing.sourceUrl,
+        id: current.id,
+        createdAt: current.createdAt,
+        collectionIds: current.collectionIds,
+        note: current.note,
+        origin: current.origin,
+        sourceUrl: current.sourceUrl,
       );
+    } else {
+      item = item.copyWith(collectionIds: collectionIds);
     }
     final saved = await Db.instance.saveItem(item);
 
