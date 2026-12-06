@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -88,6 +89,12 @@ class _ItemScreenState extends State<ItemScreen> {
       for (final w in item.works) '🎬 ${w.name}${w.creator.isEmpty ? '' : ' (${w.creator})'}',
       if (item.sourceUrl != null) ...['', item.sourceUrl!],
     ];
+    // Linux has no share sheet: share_plus only opens a mailto: link there.
+    if (Platform.isLinux) {
+      Clipboard.setData(ClipboardData(text: lines.join('\n')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied to clipboard')));
+      return;
+    }
     SharePlus.instance.share(ShareParams(text: lines.join('\n')));
   }
 
@@ -104,7 +111,11 @@ class _ItemScreenState extends State<ItemScreen> {
     return Scaffold(
       appBar: AppBar(
         actions: [
-          IconButton(tooltip: 'Share', icon: const Icon(Icons.share_outlined), onPressed: () => _share(item)),
+          IconButton(
+            tooltip: Platform.isLinux ? 'Copy' : 'Share',
+            icon: Icon(Platform.isLinux ? Icons.copy_outlined : Icons.share_outlined),
+            onPressed: () => _share(item),
+          ),
           PopupMenuButton<Object>(
             tooltip: 'More',
             onSelected: (v) => switch (v) {
