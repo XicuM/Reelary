@@ -153,6 +153,40 @@ class _LibraryScreenState extends State<LibraryScreen> {
           (Icons.settings_outlined, Icons.settings, 'Settings'),
         ];
         final size = MediaQuery.sizeOf(context);
+        // On a wide window the search and the tabs live in a sidebar, and the
+        // open tab fills the rest.
+        if (_wide(context)) {
+          return Scaffold(
+            body: Row(
+              children: [
+                DrawerTheme(
+                  data: const DrawerThemeData(shape: RoundedRectangleBorder(), elevation: 0),
+                  child: NavigationDrawer(
+                    selectedIndex: _tab,
+                    onDestinationSelected: select,
+                    children: [
+                      _SearchHeader(
+                        controller: _search,
+                        title: const _Wordmark(),
+                        hint: 'Search in Reelary',
+                        onChanged: (v) {
+                          _query.value = v;
+                          // Results show on the first page of All or Collections.
+                          if (_tab == 2) setState(() => _tab = 0);
+                          _navigators[_tab].currentState?.popUntil((r) => r.isFirst);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      for (final (icon, selected, label) in tabs)
+                        NavigationDrawerDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: Text(label)),
+                    ],
+                  ),
+                ),
+                Expanded(child: MediaQuery.removePadding(context: context, removeLeft: true, child: body)),
+              ],
+            ),
+          );
+        }
         // Sideways, a rail on the side leaves the short height to the content.
         if (size.width > size.height) {
           return Scaffold(
@@ -212,12 +246,15 @@ class _TabPage extends StatelessWidget {
               : _AddButton(tooltip: 'New collection', onPressed: () => editCollection(context)),
           body: SafeArea(
             child: Builder(builder: (context) {
-              final header = _SearchHeader(
-                controller: search,
-                title: const _Wordmark(),
-                hint: 'Search in Reelary',
-                onChanged: (v) => query.value = v,
-              );
+              // On a wide window the search sits in the sidebar instead.
+              final header = _wide(context)
+                  ? null
+                  : _SearchHeader(
+                      controller: search,
+                      title: const _Wordmark(),
+                      hint: 'Search in Reelary',
+                      onChanged: (v) => query.value = v,
+                    );
               return q.isNotEmpty || tab == 0 ? _Library(query: q, header: header) : _Collections(header: header);
             }),
           ),
@@ -439,7 +476,20 @@ class _LibraryState extends State<_Library> {
     ];
 
     final headers = [
-      if (collection != null)
+      if (collection != null && _wide(context))
+        // The sidebar has the search: here only the way back and the name.
+        SizedBox(
+          height: 72,
+          child: Row(
+            children: [
+              const SizedBox(width: 8),
+              const BackButton(),
+              const SizedBox(width: 8),
+              Text('${collection.emoji} ${collection.name}', style: theme.textTheme.titleLarge),
+            ],
+          ),
+        )
+      else if (collection != null)
         _SearchHeader(
           controller: _search,
           title: Text('${collection.emoji} ${collection.name}', style: theme.textTheme.titleMedium),
@@ -590,6 +640,9 @@ class _LibraryState extends State<_Library> {
 /// they scroll away with the grid instead.
 bool _short(BuildContext context) => MediaQuery.sizeOf(context).height < 500;
 
+/// Wide enough for a sidebar with the search and the tabs.
+bool _wide(BuildContext context) => MediaQuery.sizeOf(context).width >= 840;
+
 Widget _empty(ThemeData theme, (String, String, String) message) {
   final (emoji, title, body) = message;
   return Center(
@@ -611,8 +664,8 @@ Widget _empty(ThemeData theme, (String, String, String) message) {
 
 /// Collections as a gallery of covers.
 class _Collections extends StatelessWidget {
-  final Widget header;
-  const _Collections({required this.header});
+  final Widget? header;
+  const _Collections({this.header});
 
   @override
   Widget build(BuildContext context) {
@@ -622,7 +675,7 @@ class _Collections extends StatelessWidget {
     List<Item> itemsIn(Collection c) => library.items.where((item) => item.collectionIds.contains(c.id)).toList();
     if (visible.isEmpty) {
       return Column(children: [
-        header,
+        if (header != null) header!,
         Expanded(
             child: _empty(theme, ('📁', 'No collections yet', 'Tap + to group items, like a trip or a weekly menu.'))),
       ]);
@@ -639,9 +692,9 @@ class _Collections extends StatelessWidget {
           ),
         );
         return short
-            ? CustomScrollView(slivers: [SliverToBoxAdapter(child: header), grid])
+            ? CustomScrollView(slivers: [if (header != null) SliverToBoxAdapter(child: header), grid])
             : Column(children: [
-                header,
+                if (header != null) header!,
                 Expanded(child: CustomScrollView(slivers: [grid]))
               ]);
       },
