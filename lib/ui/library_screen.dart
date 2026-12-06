@@ -12,13 +12,37 @@ import '../services/settings_service.dart';
 import 'add_sheet.dart';
 import 'item_screen.dart';
 import 'map_screen.dart';
+import 'processing_overlay.dart';
 import 'settings_screen.dart';
 
 const _emojis = [
-  '📁', '⭐', '❤️', '✨', '🍕', '🍰', '🥗', '🍜', '☕', '🍷', '🏋️', '🧘',
-  '🗺️', '📍', '✈️', '🏖️', '🏔️', '🏙️', '🎉', '🎵', '📚', '🎬', '🎮', '🎁',
+  '📁',
+  '⭐',
+  '❤️',
+  '✨',
+  '🍕',
+  '🍰',
+  '🥗',
+  '🍜',
+  '☕',
+  '🍷',
+  '🏋️',
+  '🧘',
+  '🗺️',
+  '📍',
+  '✈️',
+  '🏖️',
+  '🏔️',
+  '🏙️',
+  '🎉',
+  '🎵',
+  '📚',
+  '🎬',
+  '🎮',
+  '🎁',
 ];
 
+/// The home screen: All, Collections and Settings in a bottom bar.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
 
@@ -27,13 +51,13 @@ class LibraryScreen extends StatefulWidget {
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
-  final _search = TextEditingController();
   StreamSubscription<List<SharedMediaFile>>? _shareSub;
-
-  int? _collectionId;
-  Section? _section;
-  String? _facet;
-  String _query = '';
+  int _tab = 0;
+  // All and Collections share one search, and each keeps its own pages so
+  // the bottom bar stays visible.
+  final _search = TextEditingController();
+  final _query = ValueNotifier('');
+  final _navigators = [GlobalKey<NavigatorState>(), GlobalKey<NavigatorState>()];
 
   @override
   void initState() {
@@ -54,6 +78,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void dispose() {
     _shareSub?.cancel();
     _search.dispose();
+    _query.dispose();
     super.dispose();
   }
 
@@ -63,212 +88,367 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> _checkApiKeys() async {
-    final hasKeys = await SettingsService.hasApiKeys();
+    final hasKeys = await SettingsService.hasGeminiKey();
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context)..clearMaterialBanners();
     if (hasKeys) return;
     messenger.showMaterialBanner(
       MaterialBanner(
-        content: const Text('Add your API keys in Settings to save posts.'),
+        content: const Text('Add a Gemini API key in Settings to save posts.'),
         leading: const Icon(Icons.key),
         actions: [
-          TextButton(onPressed: _openSettings, child: const Text('Settings')),
+          TextButton(
+            onPressed: () {
+              messenger.hideCurrentMaterialBanner();
+              setState(() => _tab = 2);
+            },
+            child: const Text('Settings'),
+          ),
           TextButton(onPressed: messenger.hideCurrentMaterialBanner, child: const Text('Dismiss')),
         ],
       ),
     );
   }
 
-  Future<void> _openSettings() async {
-    ScaffoldMessenger.of(context).hideCurrentMaterialBanner();
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
-    _checkApiKeys();
-  }
+  Widget _tabNavigator(int tab) => Navigator(
+        key: _navigators[tab],
+        onGenerateRoute: (_) => MaterialPageRoute(
+          builder: (_) => _TabPage(tab: tab, search: _search, query: _query),
+        ),
+      );
 
-  Future<void> _editCollection([Collection? existing]) async {
-    final name = TextEditingController(text: existing?.name);
-    var emoji = existing?.emoji ?? _emojis.first;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(existing == null ? 'New collection' : 'Edit collection'),
-          content: SizedBox(
-            width: 320,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: name,
-                  autofocus: true,
-                  decoration: const InputDecoration(labelText: 'Name', hintText: 'Japan trip'),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: [
-                    for (final e in _emojis)
-                      ChoiceChip(
-                        label: Text(e, style: const TextStyle(fontSize: 18)),
-                        showCheckmark: false,
-                        selected: e == emoji,
-                        onSelected: (_) => setDialogState(() => emoji = e),
-                      ),
-                  ],
-                ),
-              ],
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        final pages = _tab < 2 ? _navigators[_tab].currentState : null;
+        if (pages != null && pages.canPop()) {
+          pages.pop();
+        } else if (_tab != 0) {
+          setState(() => _tab = 0);
+        } else {
+          SystemNavigator.pop();
+        }
+      },
+      child: Scaffold(
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (i) {
+            // Tapping the open tab again goes back to its first page.
+            if (i == _tab && i < 2) _navigators[i].currentState?.popUntil((r) => r.isFirst);
+            setState(() => _tab = i);
+            if (i != 2) _checkApiKeys();
+          },
+          destinations: const [
+            NavigationDestination(
+                icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'All'),
+            NavigationDestination(
+              icon: Icon(Icons.collections_bookmark_outlined),
+              selectedIcon: Icon(Icons.collections_bookmark),
+              label: 'Collections',
             ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+            NavigationDestination(
+                icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
+          ],
+        ),
+        body: Stack(
+          children: [
+            IndexedStack(index: _tab, children: [_tabNavigator(0), _tabNavigator(1), const SettingsScreen()]),
+            const ProcessingOverlay(),
           ],
         ),
       ),
     );
-    final text = name.text.trim();
-    name.dispose();
-    if (saved != true || text.isEmpty || !mounted) return;
-    await context.read<LibraryProvider>().saveCollection(Collection(id: existing?.id, name: text, emoji: emoji));
   }
+}
 
-  Future<void> _deleteCollection(Collection c) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete "${c.name}"?'),
-        content: const Text('The items in it stay in your library.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    if (_collectionId == c.id) setState(() => _collectionId = null);
-    await context.read<LibraryProvider>().deleteCollection(c.id!);
-  }
+/// The first page of the All or Collections tab, under the shared search.
+/// A search shows the same results on both tabs.
+class _TabPage extends StatelessWidget {
+  final int tab;
+  final TextEditingController search;
+  final ValueNotifier<String> query;
+  const _TabPage({required this.tab, required this.search, required this.query});
 
-  Widget _drawer(LibraryProvider library) {
-    return NavigationDrawer(
-      selectedIndex: _collectionId == null ? 0 : library.collections.indexWhere((c) => c.id == _collectionId) + 1,
-      onDestinationSelected: (i) {
-        Navigator.pop(context);
-        setState(() {
-          _collectionId = i == 0 ? null : library.collections[i - 1].id;
-          _section = null;
-          _facet = null;
-        });
-      },
-      children: [
-        const Padding(padding: EdgeInsets.fromLTRB(28, 16, 16, 10), child: Text('Reelary')),
-        NavigationDrawerDestination(
-          icon: const Icon(Icons.grid_view),
-          label: Text('Everything (${library.items.length})'),
-        ),
-        const Padding(padding: EdgeInsets.fromLTRB(28, 16, 16, 10), child: Text('Collections')),
-        for (final c in library.collections)
-          NavigationDrawerDestination(
-            icon: Text(c.emoji, style: const TextStyle(fontSize: 20)),
-            label: Text('${c.name} (${library.items.where((i) => i.collectionIds.contains(c.id)).length})'),
-          ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () {
-                Navigator.pop(context);
-                _editCollection();
-              },
-              icon: const Icon(Icons.add),
-              label: const Text('New collection'),
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: query,
+      builder: (context, value, _) {
+        final q = value.trim().toLowerCase();
+        return Scaffold(
+          floatingActionButton: tab == 0
+              ? _AddButton(tooltip: 'Add', onPressed: () => showAddSheet(context))
+              : _AddButton(tooltip: 'New collection', onPressed: () => editCollection(context)),
+          body: SafeArea(
+            child: Column(
+              children: [
+                _SearchHeader(
+                  controller: search,
+                  title: const _Wordmark(),
+                  hint: 'Search',
+                  onChanged: (v) => query.value = v,
+                ),
+                Expanded(child: q.isNotEmpty || tab == 0 ? _Library(query: q) : const _Collections()),
+              ],
             ),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
+}
+
+/// Paints [child] with Reelary's gradient.
+Widget _brand(BuildContext context, Widget child) {
+  final colors = Theme.of(context).colorScheme;
+  return ShaderMask(
+    blendMode: BlendMode.srcIn,
+    shaderCallback: (bounds) => LinearGradient(colors: [colors.primary, colors.tertiary]).createShader(bounds),
+    child: child,
+  );
+}
+
+/// Reelary's name, in the app's colours.
+class _Wordmark extends StatelessWidget {
+  const _Wordmark();
+
+  @override
+  Widget build(BuildContext context) => _brand(
+        context,
+        const Text(
+          'Reelary',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: -0.5, fontStyle: FontStyle.italic),
+        ),
+      );
+}
+
+/// The + button, styled like the search bar.
+class _AddButton extends StatelessWidget {
+  final String tooltip;
+  final VoidCallback onPressed;
+  const _AddButton({required this.tooltip, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => FloatingActionButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        shape: const CircleBorder(),
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
+        child: _brand(context, const Icon(Icons.add, size: 32, weight: 700)),
+      );
+}
+
+/// The search bar at the top of every screen but Settings. [title] sits in
+/// the middle until the search is in use; [leading] defaults to a search icon.
+class _SearchHeader extends StatefulWidget {
+  final Widget title;
+  final String hint;
+  final Widget? leading;
+  final TextEditingController? controller;
+  final ValueChanged<String> onChanged;
+  const _SearchHeader({
+    required this.title,
+    required this.hint,
+    required this.onChanged,
+    this.leading,
+    this.controller,
+  });
+
+  @override
+  State<_SearchHeader> createState() => _SearchHeaderState();
+}
+
+class _SearchHeaderState extends State<_SearchHeader> {
+  late final _search = widget.controller ?? TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    if (widget.controller == null) _search.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final idle = _search.text.isEmpty && !_focus.hasFocus;
+    final trailing = [
+      if (_search.text.isNotEmpty)
+        IconButton(
+          tooltip: 'Clear',
+          icon: const Icon(Icons.close),
+          onPressed: () {
+            _search.clear();
+            setState(() {});
+            widget.onChanged('');
+          },
+        ),
+    ];
+    // The same space on both sides keeps the text in the middle of the bar.
+    final side = 8.0 + 48 * (trailing.length > 1 ? trailing.length : 1);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Material(
+        color: colors.surfaceContainerHigh,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          height: 56,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              TextField(
+                controller: _search,
+                focusNode: _focus,
+                textAlign: TextAlign.center,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: idle ? null : widget.hint,
+                  filled: false,
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(horizontal: side),
+                ),
+                onChanged: (v) {
+                  setState(() {});
+                  widget.onChanged(v);
+                },
+              ),
+              if (idle) IgnorePointer(child: widget.title),
+              Positioned(
+                left: 8,
+                child: widget.leading ?? IconButton(icon: const Icon(Icons.search), onPressed: _focus.requestFocus),
+              ),
+              Positioned(right: 8, child: Row(mainAxisSize: MainAxisSize.min, children: trailing)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Search, filters and the grid of items, for everything or one [collection].
+class _Library extends StatefulWidget {
+  final Collection? collection;
+  final String query;
+  const _Library({this.collection, this.query = ''});
+
+  @override
+  State<_Library> createState() => _LibraryState();
+}
+
+class _LibraryState extends State<_Library> {
+  Section? _section;
+  String? _facet;
+  String _query = '';
+  bool _map = false;
 
   @override
   Widget build(BuildContext context) {
     final library = context.watch<LibraryProvider>();
     final theme = Theme.of(context);
-    final collection = library.collections.where((c) => c.id == _collectionId).firstOrNull;
+    final collection = widget.collection;
 
+    // Searching always covers the whole library, even inside a collection.
+    final searching = (collection == null ? widget.query : _query).trim().isNotEmpty;
     final inCollection = [
       for (final item in library.items)
-        if (collection == null || item.collectionIds.contains(collection.id)) item,
+        if (collection == null || searching || item.collectionIds.contains(collection.id)) item,
     ];
-    final sections = [for (final s in Section.values) if (inCollection.any((i) => i.sections.contains(s))) s];
-    final section = sections.contains(_section) ? _section : null;
-    final facets = section == null ? <String>[] : ({for (final i in inCollection) ...i.facets(section)}.toList()..sort());
+    final query = (collection == null ? widget.query : _query).trim().toLowerCase();
+    final sections = [
+      for (final s in Section.values)
+        if (inCollection.any((i) => i.sections.contains(s))) s
+    ];
+    // The map needs a phone and at least one located place among the matches.
+    final canMap = (Platform.isAndroid || Platform.isIOS) &&
+        inCollection.any((i) => (query.isEmpty || i.searchText.contains(query)) && i.places.any((p) => p.onMap));
+    final map = _map && canMap;
+    // On the map only places count, and they narrow down by kind, not city.
+    final section = map ? Section.place : (sections.contains(_section) ? _section : null);
+    final facets = map
+        ? ({
+            for (final i in inCollection)
+              for (final p in i.places)
+                if (p.onMap && p.kind.isNotEmpty) p.kind
+          }.toList()
+          ..sort())
+        : section == null
+            ? <String>[]
+            : ({for (final i in inCollection) ...i.facets(section)}.toList()..sort());
     final facet = facets.contains(_facet) ? _facet : null;
-    final query = _query.trim().toLowerCase();
+    final collections = [
+      if (query.isNotEmpty)
+        for (final c in library.collections)
+          if (c.name.toLowerCase().contains(query)) c,
+    ];
     final visible = [
       for (final item in inCollection)
         if ((section == null || item.sections.contains(section)) &&
-            (facet == null || item.facets(section!).contains(facet)) &&
+            (facet == null ||
+                (map ? item.places.any((p) => p.kind == facet) : item.facets(section!).contains(facet))) &&
             (query.isEmpty || item.searchText.contains(query)))
           item,
     ];
 
-    return Scaffold(
-      drawer: _drawer(library),
-      appBar: AppBar(
-        title: Text(collection == null ? 'Reelary' : '${collection.emoji} ${collection.name}'),
-        actions: [
-          if (visible.any((i) => i.places.any((p) => p.onMap)))
-            IconButton(
-              tooltip: 'Map',
-              icon: const Icon(Icons.map_outlined),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => MapScreen(items: visible, title: collection?.name ?? 'Map')),
-              ),
-            ),
-          if (collection != null)
-            PopupMenuButton<String>(
-              onSelected: (v) => v == 'edit' ? _editCollection(collection) : _deleteCollection(collection),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Edit collection')),
-                PopupMenuItem(value: 'delete', child: Text('Delete collection')),
-              ],
-            )
-          else
-            IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: _openSettings),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showAddSheet(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Add'),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: SearchBar(
-              controller: _search,
-              hintText: 'Search everything',
-              leading: const Icon(Icons.search),
-              elevation: const WidgetStatePropertyAll(0),
-              trailing: [
-                if (_query.isNotEmpty)
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () {
-                      _search.clear();
-                      setState(() => _query = '');
-                    },
+    return Column(
+      children: [
+        if (collection != null)
+          _SearchHeader(
+            title: Text('${collection.emoji} ${collection.name}', style: theme.textTheme.titleMedium),
+            hint: 'Search everything',
+            leading: const BackButton(),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        if (collections.isNotEmpty)
+          SizedBox(
+            height: 180,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              children: [
+                for (final c in collections)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: SizedBox(
+                      width: 128,
+                      child: _CollectionCard(
+                        collection: c,
+                        items: library.items.where((i) => i.collectionIds.contains(c.id)).toList(),
+                      ),
+                    ),
                   ),
               ],
-              onChanged: (v) => setState(() => _query = v),
             ),
           ),
-          if (sections.length > 1)
-            _chips([
+        if (canMap || sections.length > 1)
+          _chips([
+            if (canMap)
+              FilterChip(
+                avatar: const Icon(Icons.map_outlined),
+                label: const Text('Map'),
+                showCheckmark: false,
+                selected: map,
+                onSelected: (_) => setState(() {
+                  _map = !map;
+                  _facet = null;
+                }),
+              ),
+            if (!map && sections.length > 1) ...[
               ChoiceChip(
                 label: const Text('All'),
                 selected: section == null,
@@ -283,37 +463,49 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     _facet = null;
                   }),
                 ),
-            ]),
-          if (facets.length > 1)
-            _chips([
-              for (final f in facets)
-                FilterChip(
-                  label: Text(_facetLabel(f)),
-                  selected: facet == f,
-                  onSelected: (_) => setState(() => _facet = facet == f ? null : f),
-                ),
-            ]),
-          Expanded(
-            child: !library.loaded
-                ? const Center(child: CircularProgressIndicator())
-                : visible.isEmpty
-                    ? _empty(theme, libraryEmpty: inCollection.isEmpty, inCollection: collection != null)
-                    : LayoutBuilder(
-                        builder: (context, constraints) => GridView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: (constraints.maxWidth / 180).floor().clamp(2, 6),
-                            childAspectRatio: 0.75,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
+            ],
+          ]),
+        if (facets.length > 1)
+          _chips([
+            for (final f in facets)
+              FilterChip(
+                label: Text(map ? placeKindLabel(f) : _facetLabel(f)),
+                selected: facet == f,
+                onSelected: (_) => setState(() => _facet = facet == f ? null : f),
+              ),
+          ]),
+        Expanded(
+          child: !library.loaded
+              ? const Center(child: CircularProgressIndicator())
+              : map
+                  ? PlacesMap(items: visible, kind: facet, nearMe: true)
+                  : visible.isEmpty
+                      ? _empty(
+                          theme,
+                          inCollection.isNotEmpty
+                              ? ('🔍', 'Nothing matches', 'Try another search or filter.')
+                              : collection != null
+                                  ? (
+                                      collection.emoji,
+                                      'This collection is empty',
+                                      'Tap + to save something straight into it.'
+                                    )
+                                  : (
+                                      '🔖',
+                                      'Nothing saved yet',
+                                      'Share a reel to Reelary from Instagram or TikTok, or tap +.'
+                                    ),
+                        )
+                      : LayoutBuilder(
+                          builder: (context, constraints) => GridView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                            gridDelegate: _tileGrid(context, constraints.maxWidth, titleLines: 2),
+                            itemCount: visible.length,
+                            itemBuilder: (context, i) => _ItemCard(item: visible[i]),
                           ),
-                          itemCount: visible.length,
-                          itemBuilder: (context, i) => _ItemCard(item: visible[i]),
                         ),
-                      ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -335,27 +527,268 @@ class _LibraryScreenState extends State<LibraryScreen> {
           children: [for (final c in chips) Padding(padding: const EdgeInsets.only(right: 8), child: c)],
         ),
       );
+}
 
-  Widget _empty(ThemeData theme, {required bool libraryEmpty, required bool inCollection}) {
-    final (title, body) = !libraryEmpty
-        ? ('Nothing matches', 'Try another search or filter.')
-        : inCollection
-            ? ('This collection is empty', 'Open an item and add it to this collection.')
-            : ('Nothing saved yet', 'Share a reel to Reelary from Instagram or TikTok, or tap Add.');
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(title, style: theme.textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(body, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-          ],
+Widget _empty(ThemeData theme, (String, String, String) message) {
+  final (emoji, title, body) = message;
+  return Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(emoji, style: const TextStyle(fontSize: 48)),
+          const SizedBox(height: 12),
+          Text(title, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(body, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Collections as a gallery of covers.
+class _Collections extends StatelessWidget {
+  const _Collections();
+
+  @override
+  Widget build(BuildContext context) {
+    final library = context.watch<LibraryProvider>();
+    final theme = Theme.of(context);
+    final visible = library.collections;
+    List<Item> itemsIn(Collection c) => library.items.where((item) => item.collectionIds.contains(c.id)).toList();
+    return Column(
+      children: [
+        Expanded(
+          child: visible.isEmpty
+              ? _empty(theme, ('📁', 'No collections yet', 'Tap + to group items, like a trip or a weekly menu.'))
+              : LayoutBuilder(
+                  builder: (context, constraints) => GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                    gridDelegate: _tileGrid(context, constraints.maxWidth, titleLines: 1, menu: true),
+                    itemCount: visible.length,
+                    itemBuilder: (context, i) => _CollectionCard(collection: visible[i], items: itemsIn(visible[i])),
+                  ),
+                ),
         ),
+      ],
+    );
+  }
+}
+
+/// A grid of [_Tile]s across [width]: a square cover plus room for the
+/// caption at the user's text size.
+SliverGridDelegate _tileGrid(BuildContext context, double width, {required int titleLines, bool menu = false}) {
+  final columns = (width / 180).floor().clamp(2, 6);
+  final cover = (width - 32 - 12 * (columns - 1)) / columns;
+  final scale = MediaQuery.textScalerOf(context);
+  final text = 8 + scale.scale(14) * 1.43 * titleLines + scale.scale(12) * 1.34;
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: columns,
+    crossAxisSpacing: 12,
+    mainAxisSpacing: 16,
+    mainAxisExtent: cover + (menu && text < 48 ? 48 : text) + 4,
+  );
+}
+
+/// A rounded cover with its caption below, for items and collections.
+/// Only the cover lights up when touched.
+class _Tile extends StatelessWidget {
+  final Widget cover;
+  final String title;
+  final String? subtitle;
+  final int titleLines;
+  final VoidCallback onTap;
+  final Widget? menu;
+  const _Tile({
+    required this.cover,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.titleLines = 1,
+    this.menu,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Square covers keep every row of the grid lined up.
+        AspectRatio(
+          aspectRatio: 1,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(color: theme.colorScheme.surfaceContainerHigh, child: cover),
+                Material(type: MaterialType.transparency, child: InkWell(onTap: onTap)),
+              ],
+            ),
+          ),
+        ),
+        Flexible(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            maxLines: titleLines, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
+                        if (subtitle != null)
+                          Text(
+                            subtitle!,
+                            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (menu != null) menu!,
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Decoded at about tile size: thumbnails of photo posts are full-size copies.
+Widget _image(String path, {Widget fallback = const SizedBox()}) =>
+    Image.file(File(path), fit: BoxFit.cover, cacheWidth: 600, errorBuilder: (_, __, ___) => fallback);
+
+class _CollectionCard extends StatelessWidget {
+  final Collection collection;
+  final List<Item> items;
+  const _CollectionCard({required this.collection, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    final covers = items.map((i) => i.thumbnail).whereType<String>().take(4).toList();
+    return _Tile(
+      // The emoji shows on the cover until items with pictures fill it.
+      cover: covers.isEmpty
+          ? Center(child: Text(collection.emoji, style: const TextStyle(fontSize: 48)))
+          : covers.length < 4
+              ? _image(covers.first)
+              : GridView.count(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 2,
+                  crossAxisSpacing: 2,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [for (final c in covers) _image(c)],
+                ),
+      title: covers.isEmpty ? collection.name : '${collection.emoji} ${collection.name}',
+      subtitle: items.length == 1 ? '1 item' : '${items.length} items',
+      onTap: () =>
+          Navigator.push(context, MaterialPageRoute(builder: (_) => CollectionScreen(collectionId: collection.id!))),
+      menu: PopupMenuButton<String>(
+        tooltip: 'More',
+        icon: const Icon(Icons.more_vert, size: 20),
+        onSelected: (v) => v == 'edit' ? editCollection(context, collection) : _deleteCollection(context, collection),
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'edit', child: Text('Edit')),
+          PopupMenuItem(value: 'delete', child: Text('Delete')),
+        ],
       ),
     );
   }
+}
+
+Future<void> _deleteCollection(BuildContext context, Collection c) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Delete "${c.name}"?'),
+      content: const Text('The items in it stay in your library.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  await context.read<LibraryProvider>().deleteCollection(c.id!);
+}
+
+/// One collection's items, with its own search and filters.
+class CollectionScreen extends StatelessWidget {
+  final int collectionId;
+  const CollectionScreen({super.key, required this.collectionId});
+
+  @override
+  Widget build(BuildContext context) {
+    final collection = context.watch<LibraryProvider>().collections.where((c) => c.id == collectionId).firstOrNull;
+    if (collection == null) return Scaffold(appBar: AppBar());
+    return Scaffold(
+      floatingActionButton: _AddButton(
+        tooltip: 'Add to ${collection.name}',
+        onPressed: () => showAddSheet(context, collection: collection),
+      ),
+      body: SafeArea(child: _Library(collection: collection)),
+    );
+  }
+}
+
+/// Creates a collection, or renames [existing].
+Future<void> editCollection(BuildContext context, [Collection? existing]) async {
+  final name = TextEditingController(text: existing?.name);
+  var emoji = existing?.emoji ?? _emojis.first;
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
+        title: Text(existing == null ? 'New collection' : 'Edit collection'),
+        content: SizedBox(
+          width: 320,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Name', hintText: 'Japan trip'),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  for (final e in _emojis)
+                    ChoiceChip(
+                      label: Text(e, style: const TextStyle(fontSize: 18)),
+                      showCheckmark: false,
+                      selected: e == emoji,
+                      onSelected: (_) => setDialogState(() => emoji = e),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+        ],
+      ),
+    ),
+  );
+  // Not disposed: the dialog still shows the field while it closes, and the
+  // controller holds nothing that needs releasing.
+  final text = name.text.trim();
+  if (saved != true || text.isEmpty || !context.mounted) return;
+  await context.read<LibraryProvider>().saveCollection(Collection(id: existing?.id, name: text, emoji: emoji));
 }
 
 class _ItemCard extends StatelessWidget {
@@ -364,45 +797,17 @@ class _ItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final thumbnail = item.thumbnail;
     final icons = item.sections.map((s) => s.icon).join(' ');
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemScreen(itemId: item.id!))),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: SizedBox(
-                width: double.infinity,
-                child: thumbnail != null
-                    ? Image.file(File(thumbnail), fit: BoxFit.cover, errorBuilder: (_, __, ___) => _fallback(theme, icons))
-                    : _fallback(theme, icons),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
-                  if (icons.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(icons),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+    final emoji =
+        Center(child: Text(icons.isEmpty ? '🔖' : icons.split(' ').first, style: const TextStyle(fontSize: 40)));
+    final thumbnail = item.thumbnail;
+    return _Tile(
+      cover: thumbnail == null ? emoji : _image(thumbnail, fallback: emoji),
+      title: item.title,
+      titleLines: 2,
+      // Without a picture the cover already shows the first icon.
+      subtitle: icons.isEmpty || (thumbnail == null && item.sections.length == 1) ? null : icons,
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemScreen(itemId: item.id!))),
     );
   }
-
-  Widget _fallback(ThemeData theme, String icons) => ColoredBox(
-        color: theme.colorScheme.surfaceContainerHighest,
-        child: Center(child: Text(icons.isEmpty ? '🔖' : icons.split(' ').first, style: const TextStyle(fontSize: 40))),
-      );
 }

@@ -40,7 +40,7 @@ class _ItemScreenState extends State<ItemScreen> {
           for (final t in ContentType.values)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, t),
-              child: Text(t.section == null ? '${t.icon} Everything it finds' : '${t.icon} ${t.label} only'),
+              child: Text(t.section == null ? '${t.icon} Everything it finds' : '${t.icon} Just the ${t.label.toLowerCase()}'),
             ),
         ],
       ),
@@ -129,25 +129,7 @@ class _ItemScreenState extends State<ItemScreen> {
     return Scaffold(
       appBar: AppBar(
         actions: [
-          if (item.media.isNotEmpty)
-            IconButton(
-              tooltip: 'Read again',
-              icon: const Icon(Icons.auto_awesome),
-              onPressed: _rereading ? null : () => _reread(item),
-            ),
           IconButton(tooltip: 'Share', icon: const Icon(Icons.share_outlined), onPressed: () => _share(item)),
-          PopupMenuButton<String>(
-            onSelected: (v) => switch (v) {
-              'edit' => _edit(() => editDetails(context, item)),
-              'collections' => _collections(item, library.collections),
-              _ => _delete(item),
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'edit', child: Text('Edit details')),
-              PopupMenuItem(value: 'collections', child: Text('Collections')),
-              PopupMenuItem(value: 'delete', child: Text('Delete')),
-            ],
-          ),
         ],
       ),
       body: ListView(
@@ -160,7 +142,17 @@ class _ItemScreenState extends State<ItemScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.title, style: theme.textTheme.headlineSmall),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: Text(item.title, style: theme.textTheme.headlineSmall)),
+                    IconButton(
+                      tooltip: 'Edit details',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _edit(() => editDetails(context, item)),
+                    ),
+                  ],
+                ),
                 if (item.creator != null || item.sourceUrl != null)
                   Row(
                     children: [
@@ -228,20 +220,28 @@ class _ItemScreenState extends State<ItemScreen> {
                   ),
                 ),
               ),
-          if (missing.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: PopupMenuButton<Section>(
-                  onSelected: (s) => _edit(() => editSection(context, s, item)),
-                  itemBuilder: (_) => [
-                    for (final s in missing) PopupMenuItem(value: s, child: Text('${s.icon} ${s.heading}')),
-                  ],
-                  child: const Chip(avatar: Icon(Icons.add, size: 18), label: Text('Add section')),
-                ),
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                if (missing.isNotEmpty)
+                  PopupMenuButton<Section>(
+                    onSelected: (s) => _edit(() => editSection(context, s, item)),
+                    itemBuilder: (_) => [
+                      for (final s in missing) PopupMenuItem(value: s, child: Text('${s.icon} ${s.heading}')),
+                    ],
+                    child: const Chip(avatar: Icon(Icons.add, size: 18), label: Text('Add section')),
+                  ),
+                if (item.media.isNotEmpty)
+                  ActionChip(
+                    avatar: const Icon(Icons.auto_awesome, size: 18),
+                    label: const Text('Read again'),
+                    onPressed: _rereading ? null : () => _reread(item),
+                  ),
+              ],
             ),
+          ),
           if (item.note != null)
             Card(
               margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -264,6 +264,18 @@ class _ItemScreenState extends State<ItemScreen> {
                 ],
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+                onPressed: () => _delete(item),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Delete item'),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -271,17 +283,32 @@ class _ItemScreenState extends State<ItemScreen> {
 }
 
 /// The item's photos and videos, side by side. Tapping a video plays it.
-class _MediaStrip extends StatelessWidget {
+/// Keeps its page when the library reloads.
+class _MediaStrip extends StatefulWidget {
   final Item item;
   const _MediaStrip({required this.item});
 
   @override
+  State<_MediaStrip> createState() => _MediaStripState();
+}
+
+class _MediaStripState extends State<_MediaStrip> {
+  late final _pages = PageController(viewportFraction: widget.item.media.length > 1 ? 0.85 : 1);
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final item = widget.item;
     return SizedBox(
       height: 280,
       child: PageView(
-        controller: PageController(viewportFraction: item.media.length > 1 ? 0.85 : 1),
+        controller: _pages,
         children: [
           for (final (i, path) in item.media.indexed)
             Padding(

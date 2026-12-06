@@ -38,9 +38,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     try {
       final file = File(widget.videoPath);
       if (!await file.exists()) {
-        setState(() {
-          _error = 'Video file not found';
-        });
+        if (mounted) setState(() => _error = 'Video file not found');
         return;
       }
 
@@ -52,14 +50,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           Navigator.of(context).pop();
         }
       } else {
-        setState(() {
-          _error = 'Cannot open video in default app';
-        });
+        if (mounted) setState(() => _error = 'Cannot open video in default app');
       }
     } catch (e) {
-      setState(() {
-        _error = 'Error opening video: $e';
-      });
+      if (mounted) setState(() => _error = 'Error opening video: $e');
     }
   }
 
@@ -67,15 +61,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     try {
       final file = File(widget.videoPath);
       if (!await file.exists()) {
-        setState(() {
-          _error = 'Video file not found';
-        });
+        if (mounted) setState(() => _error = 'Video file not found');
         return;
       }
 
       final controller = VideoPlayerController.file(file);
       _videoPlayerController = controller;
       await controller.initialize();
+      // Left before it loaded: dispose already released the controller.
+      if (!mounted) return;
 
       _chewieController = ChewieController(
         videoPlayerController: controller,
@@ -92,20 +86,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         },
       );
 
-      setState(() {
-        _isInitialized = true;
-      });
+      if (mounted) setState(() => _isInitialized = true);
     } catch (e) {
-      setState(() {
-        _error = 'Error loading video: $e';
-      });
+      if (mounted) setState(() => _error = 'Error loading video: $e');
     }
   }
 
   @override
   void dispose() {
-    _videoPlayerController?.dispose();
     _chewieController?.dispose();
+    _videoPlayerController?.dispose();
     super.dispose();
   }
 

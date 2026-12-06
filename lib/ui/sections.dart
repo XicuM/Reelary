@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -124,11 +126,13 @@ class _PlacesBody extends StatelessWidget {
               onPressed: () => _open(place.mapsUrl),
             ),
           ),
-        if (item.places.any((p) => p.onMap))
+        if ((Platform.isAndroid || Platform.isIOS) && item.places.any((p) => p.onMap))
           TextButton.icon(
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => MapScreen(items: [item], title: item.title)),
+              MaterialPageRoute(
+                builder: (_) => Scaffold(appBar: AppBar(title: Text(item.title)), body: PlacesMap(items: [item])),
+              ),
             ),
             icon: const Icon(Icons.map_outlined),
             label: const Text('Show on map'),
@@ -200,7 +204,8 @@ class _EventsBody extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             title: Text(e.name, style: e.isPast ? TextStyle(color: theme.colorScheme.outline) : null),
             subtitle: Text(_join([
-              if (e.start != null) e.end == null || e.end == e.start ? _day(e.start!) : '${_day(e.start!)} – ${_day(e.end!)}',
+              if (e.start != null)
+                e.end == null || e.end == e.start ? _day(e.start!) : '${_day(e.start!)} – ${_day(e.end!)}',
               if (e.start == null) 'Date not given',
               e.time,
               e.place,
