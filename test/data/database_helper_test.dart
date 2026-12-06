@@ -27,8 +27,13 @@ void main() {
       final recipe = Recipe(
         title: 'Test Pasta',
         videoUrl: 'http://test.url',
-        ingredients: [Ingredient(name: 'Tomato', quantity: '1', unit: 'kg')],
-        steps: ['Cook'],
+        variations: [
+          RecipeVariation(
+            name: 'Original',
+            ingredients: [Ingredient(name: 'Tomato', quantity: '1', unit: 'kg')],
+            steps: ['Cook'],
+          ),
+        ],
         dateCreated: DateTime.now(),
         reelId: 'reel123',
       );
@@ -48,9 +53,15 @@ void main() {
       final readUpdated = await dbHelper.readRecipe(createdRecipe.id!);
       expect(readUpdated!.title, 'Updated Pasta');
 
-      await dbHelper.update(readUpdated.copyWith(completedSteps: [0]));
+      final checked = readUpdated.variations.map((v) => RecipeVariation(
+            name: v.name,
+            ingredients: v.ingredients,
+            steps: v.steps,
+            completedSteps: [0],
+          )).toList();
+      await dbHelper.update(readUpdated.copyWith(variations: checked));
       final cooked = await dbHelper.readRecipe(createdRecipe.id!);
-      expect(cooked!.completedSteps, [0]);
+      expect(cooked!.variations.first.completedSteps, [0]);
 
       // Delete
       await dbHelper.delete(createdRecipe.id!);
@@ -84,8 +95,7 @@ void main() {
        final recipe = Recipe(
         title: 'Video Test',
         videoUrl: 'http://vid.eo',
-        ingredients: [],
-        steps: [],
+        variations: [],
         dateCreated: DateTime.now(),
         videoPath: '/local/path/video.mp4'
       );

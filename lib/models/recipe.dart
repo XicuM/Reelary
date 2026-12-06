@@ -7,8 +7,6 @@ class Recipe {
   final String videoUrl;
   final String? screenshotPath;
   final String? videoPath;
-  final List<Ingredient> ingredients;
-  final List<String> steps;
   final String? authorComment;
   final DateTime dateCreated;
   final int? folderId;
@@ -16,7 +14,11 @@ class Recipe {
   final Uint8List? thumbnailData;
   final List<String> mediaPaths;
   final List<RecipeVariation> variations;
-  final List<int> completedSteps;
+
+  List<Ingredient> get ingredients =>
+      variations.isEmpty ? [] : variations.first.ingredients;
+
+  List<String> get steps => variations.isEmpty ? [] : variations.first.steps;
 
   Recipe({
     this.id,
@@ -24,8 +26,6 @@ class Recipe {
     required this.videoUrl,
     this.screenshotPath,
     this.videoPath,
-    required this.ingredients,
-    required this.steps,
     this.authorComment,
     required this.dateCreated,
     this.folderId,
@@ -33,7 +33,6 @@ class Recipe {
     this.thumbnailData,
     this.mediaPaths = const [],
     this.variations = const [],
-    this.completedSteps = const [],
   });
 
   Map<String, dynamic> toMap() {
@@ -43,8 +42,6 @@ class Recipe {
       'videoUrl': videoUrl,
       'screenshotPath': screenshotPath,
       'videoPath': videoPath,
-      'ingredients': jsonEncode(ingredients.map((x) => x.toMap()).toList()),
-      'steps': jsonEncode(steps),
       'authorComment': authorComment,
       'dateCreated': dateCreated.toIso8601String(),
       'folderId': folderId,
@@ -52,7 +49,6 @@ class Recipe {
       'thumbnailData': thumbnailData,
       'mediaPaths': jsonEncode(mediaPaths),
       'variations': jsonEncode(variations.map((x) => x.toMap()).toList()),
-      'completedSteps': jsonEncode(completedSteps),
     };
   }
 
@@ -63,13 +59,6 @@ class Recipe {
       videoUrl: map['videoUrl'] ?? '',
       screenshotPath: map['screenshotPath'],
       videoPath: map['videoPath'],
-      ingredients: map['ingredients'] != null
-          ? List<Ingredient>.from(
-              jsonDecode(map['ingredients'])?.map((x) => Ingredient.fromMap(x)))
-          : [],
-      steps: map['steps'] != null
-          ? List<String>.from(jsonDecode(map['steps']))
-          : [],
       authorComment: map['authorComment'],
       dateCreated: DateTime.parse(map['dateCreated']),
       folderId: map['folderId']?.toInt(),
@@ -82,9 +71,6 @@ class Recipe {
           ? List<RecipeVariation>.from(
               jsonDecode(map['variations']).map((x) => RecipeVariation.fromMap(x)))
           : [],
-      completedSteps: map['completedSteps'] != null
-          ? List<int>.from(jsonDecode(map['completedSteps']))
-          : [],
     );
   }
 
@@ -94,15 +80,12 @@ class Recipe {
     String? videoUrl,
     String? screenshotPath,
     String? videoPath,
-    List<Ingredient>? ingredients,
-    List<String>? steps,
     String? authorComment,
     DateTime? dateCreated,
     String? reelId,
     Uint8List? thumbnailData,
     List<String>? mediaPaths,
     List<RecipeVariation>? variations,
-    List<int>? completedSteps,
     Object? folderId = _keep,
   }) {
     return Recipe(
@@ -111,8 +94,6 @@ class Recipe {
       videoUrl: videoUrl ?? this.videoUrl,
       screenshotPath: screenshotPath ?? this.screenshotPath,
       videoPath: videoPath ?? this.videoPath,
-      ingredients: ingredients ?? this.ingredients,
-      steps: steps ?? this.steps,
       authorComment: authorComment ?? this.authorComment,
       dateCreated: dateCreated ?? this.dateCreated,
       folderId: identical(folderId, _keep) ? this.folderId : folderId as int?,
@@ -120,7 +101,6 @@ class Recipe {
       thumbnailData: thumbnailData ?? this.thumbnailData,
       mediaPaths: mediaPaths ?? this.mediaPaths,
       variations: variations ?? this.variations,
-      completedSteps: completedSteps ?? this.completedSteps,
     );
   }
 }
@@ -158,16 +138,22 @@ class Ingredient {
 class RecipeVariation {
   final String name;
   final List<Ingredient> ingredients;
+  final List<String> steps;
+  final List<int> completedSteps;
 
   RecipeVariation({
     required this.name,
     required this.ingredients,
+    this.steps = const [],
+    this.completedSteps = const [],
   });
 
   Map<String, dynamic> toMap() {
     return {
       'name': name,
       'ingredients': ingredients.map((x) => x.toMap()).toList(),
+      'steps': steps,
+      'completedSteps': completedSteps,
     };
   }
 
@@ -177,6 +163,10 @@ class RecipeVariation {
       ingredients: map['ingredients'] != null
           ? List<Ingredient>.from(
               (map['ingredients'] as List).map((x) => Ingredient.fromMap(x)))
+          : [],
+      steps: map['steps'] != null ? List<String>.from(map['steps']) : [],
+      completedSteps: map['completedSteps'] != null
+          ? List<int>.from(map['completedSteps'])
           : [],
     );
   }

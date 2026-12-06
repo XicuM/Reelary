@@ -201,12 +201,12 @@ A recipe filmed inside a restaurant is a recipe.
                   "quantity": "Quantity as a number or fraction (e.g. 2, 1/2, 0.5, 100)",
                   "unit": "Unit of measurement (e.g. cup, cups, g, grams, ml, tbsp, tsp, oz, lb, kg, or empty string if none)"
                 }
+              ],
+              "steps": [
+                "Step 1 description",
+                "Step 2 description"
               ]
            }
-        ],
-        "steps": [
-          "Step 1 description",
-          "Step 2 description"
         ]
       }
       
@@ -227,7 +227,8 @@ A recipe filmed inside a restaurant is a recipe.
       - If the media shows multiple versions of the recipe (e.g. "3 ways to make oats", "Strawberry vs Chocolate flavor"), catch them as separate items in "variations".
       - If there is only one recipe shown across all media, create a single item in "variations" named "Original".
       - Each variation has its own list of ingredients.
-      - The steps should be generic enough to apply to all variations, or mention where they diverge (e.g. "Add your chosen topping").
+      - Each variation has its own steps. Steps must name that variation's ingredients where they are used (e.g. "Add the strawberries"), so each variation's steps can be followed on their own.
+      - Variations that use the same method may have similar steps, but each must mention its own ingredients.
       
       If the video or comment does not contain a recipe, return a JSON with empty fields but do not error out.
       '''));
@@ -265,10 +266,15 @@ A recipe filmed inside a restaurant is a recipe.
 
       final jsonResponse = jsonDecode(responseText);
 
+      List<String> steps = [];
+      if (jsonResponse['steps'] != null) {
+        steps = List<String>.from(jsonResponse['steps']);
+      }
+
       List<RecipeVariation> variations = [];
       if (jsonResponse['variations'] != null) {
         variations = List<RecipeVariation>.from(
-          jsonResponse['variations'].map((x) => RecipeVariation.fromMap(x)),
+          jsonResponse['variations'].map((x) => RecipeVariation.fromMap({'steps': steps, ...x})),
         );
       } 
       // Fallback for backward compatibility or hallucination
@@ -276,26 +282,13 @@ A recipe filmed inside a restaurant is a recipe.
          final ingredients = List<Ingredient>.from(
           jsonResponse['ingredients'].map((x) => Ingredient.fromMap(x)),
         );
-        variations.add(RecipeVariation(name: 'Original', ingredients: ingredients));
-      }
-
-      List<String> steps = [];
-      if (jsonResponse['steps'] != null) {
-        steps = List<String>.from(jsonResponse['steps']);
-      }
-
-      // Use the first variation's ingredients as the "main" list for backward compatibility
-      List<Ingredient> mainIngredients = [];
-      if (variations.isNotEmpty) {
-        mainIngredients = variations.first.ingredients;
+        variations.add(RecipeVariation(name: 'Original', ingredients: ingredients, steps: steps));
       }
 
       return Recipe(
         title: jsonResponse['title'] ?? 'Unknown Recipe',
         videoUrl: videoUrl,
-        ingredients: mainIngredients,
         variations: variations,
-        steps: steps,
         authorComment: authorComment,
         dateCreated: DateTime.now(),
         // screenshotPath will be handled separately

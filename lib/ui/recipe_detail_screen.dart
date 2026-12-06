@@ -21,10 +21,19 @@ class RecipeDetailScreen extends StatefulWidget {
 }
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
-  final Set<int> _completedSteps = {};
   late Recipe _currentRecipe;
   late PageController _pageController;
   late PageController _ingredientsPageController;
+  int _selectedVariation = 0;
+
+  RecipeVariation? get _selected {
+    final variations = _currentRecipe.variations;
+    if (variations.isEmpty) return null;
+    return variations[_selectedVariation.clamp(0, variations.length - 1)];
+  }
+
+  List<String> get _selectedSteps => _selected?.steps ?? [];
+
   int _activePage = 0;
   bool _isRegenerating = false;
 
@@ -32,7 +41,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   void initState() {
     super.initState();
     _currentRecipe = widget.recipe;
-    _completedSteps.addAll(widget.recipe.completedSteps);
     _pageController = PageController();
     _ingredientsPageController = PageController();
   }
@@ -48,12 +56,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     if (widget.recipe.id != null) {
       final updated = await DatabaseHelper.instance.readRecipe(widget.recipe.id!);
       if (updated != null && mounted) {
-        setState(() {
-          _currentRecipe = updated;
-          _completedSteps
-            ..clear()
-            ..addAll(updated.completedSteps.where((index) => index >= 0 && index < updated.steps.length));
-        });
+        setState(() => _currentRecipe = updated);
       }
     }
   }
@@ -70,13 +73,13 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
         authorComment: _currentRecipe.authorComment ?? '',
         videoUrl: _currentRecipe.videoUrl,
       );
+      if (regeneratedRecipe.variations.isEmpty) {
+        throw Exception('No recipe found in the saved media.');
+      }
 
       final updatedRecipe = _currentRecipe.copyWith(
         title: regeneratedRecipe.title,
-        ingredients: regeneratedRecipe.ingredients,
         variations: regeneratedRecipe.variations,
-        steps: regeneratedRecipe.steps,
-        completedSteps: const [],
       );
 
       if (!mounted) return;
@@ -110,15 +113,15 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     buffer.writeln('🍳 ${_currentRecipe.title}');
     buffer.writeln();
     buffer.writeln('📋 Ingredients:');
-    for (var ingredient in _currentRecipe.ingredients) {
+    for (var ingredient in _selected?.ingredients ?? []) {
       final qty = ingredient.quantity.isNotEmpty ? ingredient.quantity : '';
       final unit = ingredient.unit.isNotEmpty ? ingredient.unit : '';
       buffer.writeln('• $qty $unit ${ingredient.name}'.trim());
     }
     buffer.writeln();
     buffer.writeln('👨‍🍳 Steps:');
-    for (var i = 0; i < _currentRecipe.steps.length; i++) {
-      buffer.writeln('${i + 1}. ${_currentRecipe.steps[i]}');
+    for (var i = 0; i < _selectedSteps.length; i++) {
+      buffer.writeln('${i + 1}. ${_selectedSteps[i]}');
     }
     buffer.writeln();
     buffer.writeln('Created with Reelary by Xicu Marí');
@@ -191,15 +194,24 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   }
 
   Future<void> _toggleStep(int index) async {
-    setState(() {
-      if (_completedSteps.contains(index)) {
-        _completedSteps.remove(index);
-      } else {
-        _completedSteps.add(index);
-      }
-    });
-    final updated = _currentRecipe.copyWith(completedSteps: _completedSteps.toList()..sort());
-    _currentRecipe = updated;
+    final variations = [..._currentRecipe.variations];
+    if (variations.isEmpty) return;
+    final i = _selectedVariation.clamp(0, variations.length - 1);
+    final v = variations[i];
+    final done = [...v.completedSteps];
+    if (done.contains(index)) {
+      done.remove(index);
+    } else {
+      done.add(index);
+    }
+    variations[i] = RecipeVariation(
+      name: v.name,
+      ingredients: v.ingredients,
+      steps: v.steps,
+      completedSteps: done..sort(),
+    );
+    final updated = _currentRecipe.copyWith(variations: variations);
+    setState(() => _currentRecipe = updated);
     if (!mounted) return;
     await Provider.of<RecipeProvider>(context, listen: false).updateRecipe(updated);
   }
@@ -276,14 +288,16 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Left Column: Media (Fixed Width or Flex)
+                    // Left Column: Media and Ingredients (Fixed Width)
                     SizedBox(
-                      width: 400, // Fixed width for media column side
+                      width: 400, // Fixed width for the lateral panel
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.all(16.0),
                         child: Column(
                           children: [
                              _buildMediaSection(context, colorScheme, theme),
+                             const SizedBox(height: 16),
+                             _buildIngredientsSection(context, colorScheme, theme),
                              const SizedBox(height: 16),
                              // Source link below media
                             if (_currentRecipe.videoUrl.isNotEmpty)
@@ -306,8 +320,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                             _buildIngredientsSection(context, colorScheme, theme),
-                             const SizedBox(height: 32),
                              _buildStepsSection(context, colorScheme, theme),
                              const SizedBox(height: 32),
                           ],
@@ -684,6 +696,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               ),
               child: PageView.builder(
               controller: _ingredientsPageController,
+              onPageChanged: (index) => setState(() => _selectedVariation = index),
               itemCount: _currentRecipe.variations.length,
               itemBuilder: (context, index) {
                 final variation = _currentRecipe.variations[index];
@@ -778,7 +791,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(
-              children: _currentRecipe.ingredients.map((ingredient) {
+              children: (_selected?.ingredients ?? []).map((ingredient) {
                 return _buildIngredientItem(ingredient, colorScheme, theme);
               }).toList(),
             ),
@@ -865,10 +878,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        ..._currentRecipe.steps.asMap().entries.map((entry) {
+        ..._selectedSteps.asMap().entries.map((entry) {
           int idx = entry.key;
           String step = entry.value;
-          final isCompleted = _completedSteps.contains(idx);
+          final isCompleted = _selected?.completedSteps.contains(idx) ?? false;
 
           return Card(
             elevation: 0,

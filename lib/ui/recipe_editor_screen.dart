@@ -18,7 +18,6 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
   late TextEditingController _titleController;
   late TextEditingController _authorCommentController;
   late List<RecipeVariation> _variations;
-  late List<String> _steps;
   int _currentVariationIndex = 0;
   bool _isSaving = false;
   bool _isRegenerating = false;
@@ -34,18 +33,12 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
       _variations = widget.recipe.variations.map((v) => RecipeVariation(
         name: v.name,
         ingredients: List.from(v.ingredients),
+        steps: List.from(v.steps),
+        completedSteps: List.from(v.completedSteps),
       )).toList();
     } else {
-      // Create default variation from existing ingredients
-      _variations = [
-        RecipeVariation(
-          name: 'Original',
-          ingredients: List.from(widget.recipe.ingredients),
-        )
-      ];
+      _variations = [RecipeVariation(name: 'Original', ingredients: [], steps: [])];
     }
-
-    _steps = List.from(widget.recipe.steps);
   }
 
   @override
@@ -67,24 +60,22 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
         authorComment: _authorCommentController.text.trim(),
         videoUrl: widget.recipe.videoUrl,
       );
+      if (regenerated.variations.isEmpty) {
+        throw Exception('No recipe found in the saved media.');
+      }
 
       setState(() {
         _titleController.text = regenerated.title;
-        _steps = List.from(regenerated.steps);
         _authorCommentController.text = regenerated.authorComment ?? '';
         
         if (regenerated.variations.isNotEmpty) {
           _variations = regenerated.variations.map((v) => RecipeVariation(
             name: v.name,
             ingredients: List.from(v.ingredients),
+            steps: List.from(v.steps),
           )).toList();
         } else {
-          _variations = [
-            RecipeVariation(
-              name: 'Original',
-              ingredients: List.from(regenerated.ingredients),
-            )
-          ];
+          _variations = [RecipeVariation(name: 'Original', ingredients: [], steps: [])];
         }
         _currentVariationIndex = 0;
       });
@@ -118,9 +109,7 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
     try {
       final updatedRecipe = widget.recipe.copyWith(
         title: _titleController.text.trim(),
-        ingredients: _variations.isNotEmpty ? _variations.first.ingredients : [],
         variations: _variations,
-        steps: _steps,
         authorComment: _authorCommentController.text.trim().isEmpty 
             ? null 
             : _authorCommentController.text.trim(),
@@ -162,9 +151,11 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
 
   void _addVariation() {
     setState(() {
+      final current = _variations[_currentVariationIndex];
       _variations.add(RecipeVariation(
         name: 'Variation ${_variations.length + 1}',
         ingredients: [],
+        steps: List.from(current.steps),
       ));
       _currentVariationIndex = _variations.length - 1;
     });
@@ -185,19 +176,32 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
       _variations[_currentVariationIndex] = RecipeVariation(
         name: newName,
         ingredients: _variations[_currentVariationIndex].ingredients,
+        steps: _variations[_currentVariationIndex].steps,
+        completedSteps: _variations[_currentVariationIndex].completedSteps,
       );
     });
   }
 
   void _addStep() {
     setState(() {
-      _steps.add('');
+      _variations[_currentVariationIndex].steps.add('');
     });
   }
 
   void _removeStep(int index) {
     setState(() {
-      _steps.removeAt(index);
+      final v = _variations[_currentVariationIndex];
+      final done = v.completedSteps
+          .where((i) => i != index)
+          .map((i) => i > index ? i - 1 : i)
+          .toList();
+      final steps = [...v.steps]..removeAt(index);
+      _variations[_currentVariationIndex] = RecipeVariation(
+        name: v.name,
+        ingredients: v.ingredients,
+        steps: steps,
+        completedSteps: done,
+      );
     });
   }
 
@@ -481,7 +485,7 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  ..._steps.asMap().entries.map((entry) {
+                  ..._variations[_currentVariationIndex].steps.asMap().entries.map((entry) {
                     final index = entry.key;
                     final step = entry.value;
                     return Card(
@@ -512,7 +516,7 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
                                 ),
                                 maxLines: null,
                                 onChanged: (value) {
-                                  _steps[index] = value;
+                                  _variations[_currentVariationIndex].steps[index] = value;
                                 },
                                 validator: (value) {
                                   if (value == null || value.trim().isEmpty) {

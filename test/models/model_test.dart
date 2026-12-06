@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reelary/models/recipe.dart';
 import 'package:reelary/models/place.dart';
@@ -12,8 +11,13 @@ void main() {
         id: 1,
         title: 'Pasta',
         videoUrl: 'http://video.url',
-        ingredients: [Ingredient(name: 'Tomato', quantity: '2', unit: 'pcs')],
-        steps: ['Boil water', 'Cook pasta'],
+        variations: [
+          RecipeVariation(
+            name: 'Original',
+            ingredients: [Ingredient(name: 'Tomato', quantity: '2', unit: 'pcs')],
+            steps: ['Boil water', 'Cook pasta'],
+          ),
+        ],
         dateCreated: DateTime(2023, 1, 1),
         folderId: 1,
         thumbnailData: null,
@@ -28,13 +32,24 @@ void main() {
       expect(newRecipe.ingredients.length, 1);
       expect(newRecipe.ingredients.first.name, 'Tomato');
       expect(newRecipe.steps.length, 2);
+      expect(newRecipe.variations.first.steps, ['Boil water', 'Cook pasta']);
       expect(newRecipe.dateCreated, recipe.dateCreated);
       expect(newRecipe.folderId, recipe.folderId);
-      expect(newRecipe.completedSteps, isEmpty);
+      expect(newRecipe.variations.first.completedSteps, isEmpty);
 
-      final cooked = recipe.copyWith(completedSteps: [0, 1], folderId: null);
+      final cooked = recipe.copyWith(
+        variations: [
+          RecipeVariation(
+            name: 'Original',
+            ingredients: recipe.variations.first.ingredients,
+            steps: recipe.variations.first.steps,
+            completedSteps: [0, 1],
+          ),
+        ],
+        folderId: null,
+      );
       final cookedAgain = Recipe.fromMap(cooked.toMap());
-      expect(cookedAgain.completedSteps, [0, 1]);
+      expect(cookedAgain.variations.first.completedSteps, [0, 1]);
       expect(cookedAgain.folderId, isNull);
     });
 
@@ -42,8 +57,7 @@ void main() {
       final recipe = Recipe(
         title: 'Pasta',
         videoUrl: 'http://video.url',
-        ingredients: [],
-        steps: [],
+        variations: [],
         dateCreated: DateTime.now(),
       );
 

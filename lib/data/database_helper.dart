@@ -37,7 +37,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -148,6 +148,75 @@ ALTER TABLE recipes ADD COLUMN variations TEXT DEFAULT '[]'
 ALTER TABLE recipes ADD COLUMN completedSteps TEXT DEFAULT '[]'
 ''');
     }
+
+    if (oldVersion < 10) {
+      // Steps move from the recipe into each variation, so each variation
+      // can be a standalone recipe. Rebuild the table to drop the legacy
+      // ingredients and steps columns.
+      final rows = await db.query('recipes');
+      await db.execute('ALTER TABLE recipes RENAME TO recipes_old');
+      await _createRecipesTable(db);
+      for (final row in rows) {
+        await db.insert('recipes', convertLegacyRecipeRow(row));
+      }
+      await db.execute('DROP TABLE recipes_old');
+    }
+  }
+
+  /// Converts a recipe row from schema 9 or earlier (shared steps and
+  /// ingredients columns) to the current schema. Rows already in the current
+  /// schema are returned unchanged.
+  static Map<String, Object?> convertLegacyRecipeRow(Map<String, Object?> row) {
+    if (!row.containsKey('steps')) return row;
+    final legacyIngredients =
+        jsonDecode(row['ingredients'] as String? ?? '[]') as List;
+    final legacySteps =
+        List<String>.from(jsonDecode(row['steps'] as String? ?? '[]') as List);
+    final legacyCompleted =
+        List<int>.from(jsonDecode(row['completedSteps'] as String? ?? '[]') as List);
+    final variations = jsonDecode(row['variations'] as String? ?? '[]') as List;
+    final converted = variations.isEmpty
+        ? [
+            {
+              'name': 'Original',
+              'ingredients': legacyIngredients,
+              'steps': legacySteps,
+              'completedSteps': legacyCompleted,
+            }
+          ]
+        : variations
+            .map((v) => {...(v as Map), 'steps': legacySteps, 'completedSteps': legacyCompleted})
+            .toList();
+    return Map<String, Object?>.from(row)
+      ..remove('ingredients')
+      ..remove('steps')
+      ..remove('completedSteps')
+      ..['variations'] = jsonEncode(converted);
+  }
+
+  Future _createRecipesTable(Database db) async {
+    const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    const textType = 'TEXT NOT NULL';
+    const textNullableType = 'TEXT';
+    const intNullableType = 'INTEGER';
+
+    await db.execute('''
+CREATE TABLE recipes ( 
+  id $idType, 
+  title $textType,
+  videoUrl $textType,
+  screenshotPath $textNullableType,
+  videoPath $textNullableType,
+  authorComment $textNullableType,
+  dateCreated $textType,
+  folderId $intNullableType,
+  reelId $textNullableType UNIQUE,
+  thumbnailData BLOB,
+  mediaPaths $textNullableType DEFAULT '[]',
+  variations $textNullableType DEFAULT '[]',
+  FOREIGN KEY (folderId) REFERENCES folders (id) ON DELETE SET NULL
+  )
+''');
   }
 
   Future _createDB(Database db, int version) async {
@@ -167,26 +236,7 @@ CREATE TABLE folders (
   )
 ''');
 
-    await db.execute('''
-CREATE TABLE recipes ( 
-  id $idType, 
-  title $textType,
-  videoUrl $textType,
-  screenshotPath $textNullableType,
-  videoPath $textNullableType,
-  ingredients $textType,
-  steps $textType,
-  authorComment $textNullableType,
-  dateCreated $textType,
-  folderId $intNullableType,
-  reelId $textNullableType UNIQUE,
-  thumbnailData BLOB,
-  mediaPaths $textNullableType DEFAULT '[]',
-  variations $textNullableType DEFAULT '[]',
-  completedSteps $textNullableType DEFAULT '[]',
-  FOREIGN KEY (folderId) REFERENCES folders (id) ON DELETE SET NULL
-  )
-''');
+    await _createRecipesTable(db);
 
     await db.execute('''
 CREATE TABLE tags ( 
@@ -226,13 +276,11 @@ CREATE TABLE places (
       videoUrl: recipe.videoUrl,
       screenshotPath: recipe.screenshotPath,
       videoPath: recipe.videoPath,
-      ingredients: recipe.ingredients,
-      steps: recipe.steps,
+      variations: recipe.variations,
       authorComment: recipe.authorComment,
       dateCreated: recipe.dateCreated,
       folderId: recipe.folderId,
       reelId: recipe.reelId,
-      completedSteps: recipe.completedSteps,
     );
   }
 

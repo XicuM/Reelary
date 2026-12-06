@@ -144,8 +144,10 @@ class DatabaseService {
       }
 
       // 4. Merge Recipes
-      final List<Map<String, dynamic>> importedRecipesMap = await importedDb.query('recipes');
-      final List<Recipe> importedRecipes = importedRecipesMap.map((e) => Recipe.fromMap(e)).toList();
+      final List<Map<String, Object?>> importedRecipesMap = await importedDb.query('recipes');
+      final List<Recipe> importedRecipes = importedRecipesMap
+          .map((e) => Recipe.fromMap(DatabaseHelper.convertLegacyRecipeRow(e)))
+          .toList();
 
       for (var recipe in importedRecipes) {
         // Check duplication by reelId
