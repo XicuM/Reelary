@@ -107,7 +107,10 @@ class _ItemScreenState extends State<ItemScreen> {
     final item = library.item(widget.itemId);
     if (item == null) return Scaffold(appBar: AppBar());
     final theme = Theme.of(context);
-    final missing = [for (final s in Section.values) if (!item.sections.contains(s)) s];
+    final missing = [
+      for (final s in Section.values)
+        if (!item.sections.contains(s)) s
+    ];
     final collections = library.collections.where((c) => item.collectionIds.contains(c.id)).toList();
     final messenger = ScaffoldMessenger.of(context);
 
@@ -128,145 +131,169 @@ class _ItemScreenState extends State<ItemScreen> {
               _ => null,
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit details'))),
+              const PopupMenuItem(
+                  value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit details'))),
               if (item.media.isNotEmpty && !_busy)
-                const PopupMenuItem(value: 'reread', child: ListTile(leading: Icon(Icons.auto_awesome_outlined), title: Text('Re-extract…'))),
+                const PopupMenuItem(
+                    value: 'reread',
+                    child: ListTile(leading: Icon(Icons.auto_awesome_outlined), title: Text('Re-extract…'))),
               const PopupMenuDivider(),
               PopupMenuItem(
-                value: 'delete',
-                child: ListTile(
-                  leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
-                  title: Text('Delete item', style: TextStyle(color: theme.colorScheme.error)),
-                ),
-              ),
+                  value: 'delete',
+                  child: ListTile(
+                      leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
+                      title: Text('Delete item', style: TextStyle(color: theme.colorScheme.error)))),
             ],
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 48),
-        children: [
-          if (_busy) const LinearProgressIndicator(),
-          if (item.media.isNotEmpty) _MediaStrip(item: item),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(item.title, style: theme.textTheme.headlineSmall),
-                if (item.creator != null || item.sourceUrl != null)
-                  Row(
-                    children: [
-                      if (item.creator != null) Text(item.creator!, style: theme.textTheme.bodyMedium),
-                      const Spacer(),
-                      if (item.sourceUrl != null)
-                        TextButton.icon(
-                          onPressed: () => launchUrl(Uri.parse(item.sourceUrl!), mode: LaunchMode.externalApplication),
-                          icon: const Icon(Icons.open_in_new, size: 18),
-                          label: const Text('Original post'),
-                        ),
-                    ],
-                  ),
-                if (item.summary.isNotEmpty) ...[const SizedBox(height: 8), Text(item.summary)],
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Builder(builder: (context) {
+          final size = MediaQuery.sizeOf(context);
+          // Sideways, the media fills the left and the details scroll beside it.
+          final sideBySide = item.media.isNotEmpty && size.width > size.height;
+          final details = ListView(
+            padding: const EdgeInsets.only(bottom: 48),
+            children: [
+              if (_busy) const LinearProgressIndicator(),
+              if (item.media.isNotEmpty && !sideBySide) SizedBox(height: 320, child: _MediaStrip(item: item)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final c in collections)
-                      ActionChip(label: Text('${c.emoji} ${c.name}'), onPressed: () => editItemCollections(context, item)),
-                    ActionChip(
-                      avatar: const Icon(Icons.add, size: 18),
-                      label: Text(collections.isEmpty ? 'Add to collection' : 'Collections'),
-                      onPressed: () => editItemCollections(context, item),
+                    Text(item.title, style: theme.textTheme.headlineSmall),
+                    if (item.creator != null || item.sourceUrl != null)
+                      Row(
+                        children: [
+                          if (item.creator != null) Text(item.creator!, style: theme.textTheme.bodyMedium),
+                          const Spacer(),
+                          if (item.sourceUrl != null)
+                            TextButton.icon(
+                              onPressed: () =>
+                                  launchUrl(Uri.parse(item.sourceUrl!), mode: LaunchMode.externalApplication),
+                              icon: const Icon(Icons.open_in_new, size: 18),
+                              label: const Text('Original post'),
+                            ),
+                        ],
+                      ),
+                    if (item.summary.isNotEmpty) ...[const SizedBox(height: 8), Text(item.summary)],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final c in collections)
+                          ActionChip(
+                              label: Text('${c.emoji} ${c.name}'), onPressed: () => editItemCollections(context, item)),
+                        ActionChip(
+                          avatar: const Icon(Icons.add, size: 18),
+                          label: Text(collections.isEmpty ? 'Add to collection' : 'Collections'),
+                          onPressed: () => editItemCollections(context, item),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          for (final section in Section.values)
-            if (item.sections.contains(section))
-              Card(
-                margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 4, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+              ),
+              for (final section in Section.values)
+                if (item.sections.contains(section))
+                  Card(
+                    margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 4, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: Text('${section.icon} ${section.heading}', style: theme.textTheme.titleMedium)),
-                          PopupMenuButton<String>(
-                            onSelected: (v) => v == 'edit'
-                                ? _edit(() => editSection(context, section, item))
-                                : _removeSection(messenger, section, item),
-                            itemBuilder: (_) => [
-                              const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit'))),
-                              PopupMenuItem(
-                                value: 'remove',
-                                child: ListTile(
-                                  leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
-                                  title: Text('Remove section', style: TextStyle(color: theme.colorScheme.error)),
-                                ),
+                          Row(
+                            children: [
+                              Expanded(
+                                  child:
+                                      Text('${section.icon} ${section.heading}', style: theme.textTheme.titleMedium)),
+                              PopupMenuButton<String>(
+                                onSelected: (v) => v == 'edit'
+                                    ? _edit(() => editSection(context, section, item))
+                                    : _removeSection(messenger, section, item),
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                      value: 'edit',
+                                      child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit'))),
+                                  PopupMenuItem(
+                                      value: 'remove',
+                                      child: ListTile(
+                                          leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
+                                          title: Text('Remove section',
+                                              style: TextStyle(color: theme.colorScheme.error)))),
+                                ],
                               ),
                             ],
                           ),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 12),
+                            child: sectionBody(section, item, saveEdit),
+                          ),
                         ],
                       ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: sectionBody(section, item, saveEdit),
+                    ),
+                  ),
+              if (missing.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Add a section',
+                          style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final s in missing)
+                            ActionChip(
+                              avatar: Text(s.icon),
+                              label: Text(s.heading),
+                              onPressed: () => _edit(() => editSection(context, s, item)),
+                            ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-              ),
-          if (missing.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Add a section', style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+              if (item.note != null)
+                Card(
+                  margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: ListTile(
+                    title: const Text('My note'),
+                    subtitle: Text(item.note!),
+                    onTap: () => _edit(() => editDetails(context, item)),
+                  ),
+                ),
+              if (item.transcript != null || item.caption != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                  child: ExpansionTile(
+                    title: const Text('Transcript and caption'),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final s in missing)
-                        ActionChip(
-                          avatar: Text(s.icon),
-                          label: Text(s.heading),
-                          onPressed: () => _edit(() => editSection(context, s, item)),
-                        ),
+                      if (item.transcript != null) SelectableText(item.transcript!),
+                      if (item.caption != null) ...[const Divider(), SelectableText(item.caption!)],
                     ],
                   ),
-                ],
-              ),
-            ),
-          if (item.note != null)
-            Card(
-              margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: ListTile(
-                title: const Text('My note'),
-                subtitle: Text(item.note!),
-                onTap: () => _edit(() => editDetails(context, item)),
-              ),
-            ),
-          if (item.transcript != null || item.caption != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-              child: ExpansionTile(
-                title: const Text('Transcript and caption'),
-                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (item.transcript != null) SelectableText(item.transcript!),
-                  if (item.caption != null) ...[const Divider(), SelectableText(item.caption!)],
-                ],
-              ),
-            ),
-        ],
+                ),
+            ],
+          );
+          if (!sideBySide) return details;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(width: size.width * 0.4, child: _MediaStrip(item: item)),
+              Expanded(child: details),
+            ],
+          );
+        }),
       ),
     );
   }
@@ -318,59 +345,56 @@ class _MediaStripState extends State<_MediaStrip> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final item = widget.item;
-    return SizedBox(
-      height: 320,
-      child: Stack(
-        alignment: Alignment.bottomCenter,
-        children: [
-          PageView(
-            controller: _pages,
-            onPageChanged: (i) => setState(() => _page = i),
-            children: [
-              for (final (i, path) in item.media.indexed)
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: item.media.length > 1 ? 4 : 0),
-                  child: ColoredBox(
-                    color: Colors.black,
-                    child: InkWell(
-                      onTap: () => _open(context, path),
-                      child: _imageExtensions.contains(p.extension(path).toLowerCase())
-                          ? Image.file(File(path), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox())
-                          : Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (i == 0 && item.thumbnail != null)
-                                  Image.file(File(item.thumbnail!),
-                                      fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox()),
-                                const Center(child: Icon(Icons.play_circle_fill, size: 64, color: Colors.white)),
-                              ],
-                            ),
-                    ),
+    return Stack(
+      alignment: Alignment.bottomCenter,
+      children: [
+        PageView(
+          controller: _pages,
+          onPageChanged: (i) => setState(() => _page = i),
+          children: [
+            for (final (i, path) in item.media.indexed)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: item.media.length > 1 ? 4 : 0),
+                child: ColoredBox(
+                  color: Colors.black,
+                  child: InkWell(
+                    onTap: () => _open(context, path),
+                    child: _imageExtensions.contains(p.extension(path).toLowerCase())
+                        ? Image.file(File(path), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox())
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (i == 0 && item.thumbnail != null)
+                                Image.file(File(item.thumbnail!),
+                                    fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox()),
+                              const Center(child: Icon(Icons.play_circle_fill, size: 64, color: Colors.white)),
+                            ],
+                          ),
                   ),
                 ),
-            ],
-          ),
-          if (item.media.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < item.media.length; i++)
-                    Container(
-                      width: 8,
-                      height: 8,
-                      margin: const EdgeInsets.symmetric(horizontal: 3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: i == _page ? theme.colorScheme.primary : Colors.white54,
-                      ),
-                    ),
-                ],
               ),
+          ],
+        ),
+        if (item.media.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < item.media.length; i++)
+                  Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: i == _page ? theme.colorScheme.primary : Colors.white54,
+                    ),
+                  ),
+              ],
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

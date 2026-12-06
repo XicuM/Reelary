@@ -133,34 +133,61 @@ class _LibraryScreenState extends State<LibraryScreen> {
           SystemNavigator.pop();
         }
       },
-      child: Scaffold(
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) {
-            // Tapping the open tab again goes back to its first page.
-            if (i == _tab && i < 2) _navigators[i].currentState?.popUntil((r) => r.isFirst);
-            setState(() => _tab = i);
-            if (i != 2) _checkApiKeys();
-          },
-          destinations: const [
-            NavigationDestination(
-                icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'All'),
-            NavigationDestination(
-              icon: Icon(Icons.collections_bookmark_outlined),
-              selectedIcon: Icon(Icons.collections_bookmark),
-              label: 'Collections',
-            ),
-            NavigationDestination(
-                icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
-          ],
-        ),
-        body: Stack(
+      child: Builder(builder: (context) {
+        void select(int i) {
+          // Tapping the open tab again goes back to its first page.
+          if (i == _tab && i < 2) _navigators[i].currentState?.popUntil((r) => r.isFirst);
+          setState(() => _tab = i);
+          if (i != 2) _checkApiKeys();
+        }
+
+        final body = Stack(
           children: [
             IndexedStack(index: _tab, children: [_tabNavigator(0), _tabNavigator(1), const SettingsScreen()]),
             const ProcessingOverlay(),
           ],
-        ),
-      ),
+        );
+        const tabs = [
+          (Icons.grid_view_outlined, Icons.grid_view, 'All'),
+          (Icons.collections_bookmark_outlined, Icons.collections_bookmark, 'Collections'),
+          (Icons.settings_outlined, Icons.settings, 'Settings'),
+        ];
+        final size = MediaQuery.sizeOf(context);
+        // Sideways, a rail on the side leaves the short height to the content.
+        if (size.width > size.height) {
+          return Scaffold(
+            body: Row(
+              children: [
+                SafeArea(
+                  right: false,
+                  child: NavigationRail(
+                    selectedIndex: _tab,
+                    onDestinationSelected: select,
+                    labelType: NavigationRailLabelType.all,
+                    groupAlignment: 0,
+                    destinations: [
+                      for (final (icon, selected, label) in tabs)
+                        NavigationRailDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: Text(label)),
+                    ],
+                  ),
+                ),
+                Expanded(child: MediaQuery.removePadding(context: context, removeLeft: true, child: body)),
+              ],
+            ),
+          );
+        }
+        return Scaffold(
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: select,
+            destinations: [
+              for (final (icon, selected, label) in tabs)
+                NavigationDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: label),
+            ],
+          ),
+          body: body,
+        );
+      }),
     );
   }
 }
@@ -184,17 +211,15 @@ class _TabPage extends StatelessWidget {
               ? _AddButton(tooltip: 'Save a post', onPressed: () => showAddSheet(context))
               : _AddButton(tooltip: 'New collection', onPressed: () => editCollection(context)),
           body: SafeArea(
-            child: Column(
-              children: [
-                _SearchHeader(
-                  controller: search,
-                  title: const _Wordmark(),
-                  hint: 'Search in Reelary',
-                  onChanged: (v) => query.value = v,
-                ),
-                Expanded(child: q.isNotEmpty || tab == 0 ? _Library(query: q) : const _Collections()),
-              ],
-            ),
+            child: Builder(builder: (context) {
+              final header = _SearchHeader(
+                controller: search,
+                title: const _Wordmark(),
+                hint: 'Search in Reelary',
+                onChanged: (v) => query.value = v,
+              );
+              return q.isNotEmpty || tab == 0 ? _Library(query: q, header: header) : _Collections(header: header);
+            }),
           ),
         );
       },
@@ -341,7 +366,10 @@ class _SearchHeaderState extends State<_SearchHeader> {
 class _Library extends StatefulWidget {
   final Collection? collection;
   final String query;
-  const _Library({this.collection, this.query = ''});
+
+  /// The search bar above everything, outside a collection.
+  final Widget? header;
+  const _Library({this.collection, this.query = '', this.header});
 
   @override
   State<_Library> createState() => _LibraryState();
@@ -352,6 +380,14 @@ class _LibraryState extends State<_Library> {
   String? _facet;
   String _query = '';
   bool _map = false;
+  // Here rather than in the search bar, which is rebuilt when the screen turns.
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -402,80 +438,104 @@ class _LibraryState extends State<_Library> {
           item,
     ];
 
-    return Column(
-      children: [
-        if (collection != null)
-          _SearchHeader(
-            title: Text('${collection.emoji} ${collection.name}', style: theme.textTheme.titleMedium),
-            hint: 'Search everything',
-            leading: const BackButton(),
-            onChanged: (v) => setState(() => _query = v),
-          ),
-        if (collections.isNotEmpty)
-          SizedBox(
-            height: 180,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              children: [
-                for (final c in collections)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: SizedBox(
-                      width: 128,
-                      child: _CollectionCard(
-                        collection: c,
-                        items: library.items.where((i) => i.collectionIds.contains(c.id)).toList(),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (hasPlaces || (!map && sections.length > 1))
-          Row(
+    final headers = [
+      if (collection != null)
+        _SearchHeader(
+          controller: _search,
+          title: Text('${collection.emoji} ${collection.name}', style: theme.textTheme.titleMedium),
+          hint: 'Search in Reelary',
+          leading: const BackButton(),
+          onChanged: (v) => setState(() => _query = v),
+        )
+      else if (widget.header != null)
+        widget.header!,
+      if (collections.isNotEmpty)
+        SizedBox(
+          height: 180,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             children: [
-              Expanded(
-                child: _chips([
-                  if (!map && sections.length > 1)
-                    for (final s in sections)
-                      ChoiceChip(
-                        label: Text('${s.icon} ${s.label}'),
-                        selected: section == s,
-                        onSelected: (_) => setState(() {
-                          _section = section == s ? null : s;
-                          _facet = null;
-                        }),
-                      ),
-                ]),
-              ),
-              if (hasPlaces)
+              for (final c in collections)
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: IconButton(
-                    isSelected: map,
-                    tooltip: !canMap ? 'The map is only on phones' : (map ? 'Show list' : 'Show map'),
-                    icon: const Icon(Icons.map_outlined),
-                    selectedIcon: const Icon(Icons.grid_view),
-                    onPressed: canMap
-                        ? () => setState(() {
-                              _map = !map;
-                              _facet = null;
-                            })
-                        : null,
+                  padding: const EdgeInsets.only(right: 12),
+                  child: SizedBox(
+                    width: 128,
+                    child: _CollectionCard(
+                      collection: c,
+                      items: library.items.where((i) => i.collectionIds.contains(c.id)).toList(),
+                    ),
                   ),
                 ),
             ],
           ),
-        if (facets.length > 1)
-          _chips([
-            for (final f in facets)
-              FilterChip(
-                label: Text(map ? Place.kindLabel(f) : _facetLabel(f)),
-                selected: facet == f,
-                onSelected: (_) => setState(() => _facet = facet == f ? null : f),
+        ),
+      if (hasPlaces || (!map && sections.length > 1))
+        Row(
+          children: [
+            Expanded(
+              child: _chips([
+                if (!map && sections.length > 1)
+                  for (final s in sections)
+                    ChoiceChip(
+                      label: Text('${s.icon} ${s.label}'),
+                      selected: section == s,
+                      onSelected: (_) => setState(() {
+                        _section = section == s ? null : s;
+                        _facet = null;
+                      }),
+                    ),
+              ]),
+            ),
+            if (hasPlaces)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: IconButton(
+                  isSelected: map,
+                  tooltip: !canMap ? 'The map is only on phones' : (map ? 'Show list' : 'Show map'),
+                  icon: const Icon(Icons.map_outlined),
+                  selectedIcon: const Icon(Icons.grid_view),
+                  onPressed: canMap
+                      ? () => setState(() {
+                            _map = !map;
+                            _facet = null;
+                          })
+                      : null,
+                ),
               ),
-          ]),
+          ],
+        ),
+      if (facets.length > 1)
+        _chips([
+          for (final f in facets)
+            FilterChip(
+              label: Text(map ? Place.kindLabel(f) : _facetLabel(f)),
+              selected: facet == f,
+              onSelected: (_) => setState(() => _facet = facet == f ? null : f),
+            ),
+        ]),
+    ];
+    const gridPadding = EdgeInsets.fromLTRB(16, 8, 16, 96);
+    if (library.loaded && !map && visible.isNotEmpty && _short(context)) {
+      return LayoutBuilder(
+        builder: (context, constraints) => CustomScrollView(
+          slivers: [
+            for (final h in headers) SliverToBoxAdapter(child: h),
+            SliverPadding(
+              padding: gridPadding,
+              sliver: SliverGrid.builder(
+                gridDelegate: _tileGrid(context, constraints.maxWidth, titleLines: 2, menu: true),
+                itemCount: visible.length,
+                itemBuilder: (context, i) => _ItemCard(item: visible[i]),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      children: [
+        ...headers,
         Expanded(
           child: !library.loaded
               ? const Center(child: CircularProgressIndicator())
@@ -500,7 +560,7 @@ class _LibraryState extends State<_Library> {
                         )
                       : LayoutBuilder(
                           builder: (context, constraints) => GridView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                            padding: gridPadding,
                             gridDelegate: _tileGrid(context, constraints.maxWidth, titleLines: 2, menu: true),
                             itemCount: visible.length,
                             itemBuilder: (context, i) => _ItemCard(item: visible[i]),
@@ -526,6 +586,10 @@ class _LibraryState extends State<_Library> {
       );
 }
 
+/// Too short to keep the search and filters in view, as a phone on its side:
+/// they scroll away with the grid instead.
+bool _short(BuildContext context) => MediaQuery.sizeOf(context).height < 500;
+
 Widget _empty(ThemeData theme, (String, String, String) message) {
   final (emoji, title, body) = message;
   return Center(
@@ -547,7 +611,8 @@ Widget _empty(ThemeData theme, (String, String, String) message) {
 
 /// Collections as a gallery of covers.
 class _Collections extends StatelessWidget {
-  const _Collections();
+  final Widget header;
+  const _Collections({required this.header});
 
   @override
   Widget build(BuildContext context) {
@@ -555,21 +620,31 @@ class _Collections extends StatelessWidget {
     final theme = Theme.of(context);
     final visible = library.collections;
     List<Item> itemsIn(Collection c) => library.items.where((item) => item.collectionIds.contains(c.id)).toList();
-    return Column(
-      children: [
+    if (visible.isEmpty) {
+      return Column(children: [
+        header,
         Expanded(
-          child: visible.isEmpty
-              ? _empty(theme, ('📁', 'No collections yet', 'Tap + to group items, like a trip or a weekly menu.'))
-              : LayoutBuilder(
-                  builder: (context, constraints) => GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                    gridDelegate: _tileGrid(context, constraints.maxWidth, titleLines: 1, menu: true),
-                    itemCount: visible.length,
-                    itemBuilder: (context, i) => _CollectionCard(collection: visible[i], items: itemsIn(visible[i])),
-                  ),
-                ),
-        ),
-      ],
+            child: _empty(theme, ('📁', 'No collections yet', 'Tap + to group items, like a trip or a weekly menu.'))),
+      ]);
+    }
+    final short = _short(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final grid = SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          sliver: SliverGrid.builder(
+            gridDelegate: _tileGrid(context, constraints.maxWidth, titleLines: 1, menu: true),
+            itemCount: visible.length,
+            itemBuilder: (context, i) => _CollectionCard(collection: visible[i], items: itemsIn(visible[i])),
+          ),
+        );
+        return short
+            ? CustomScrollView(slivers: [SliverToBoxAdapter(child: header), grid])
+            : Column(children: [
+                header,
+                Expanded(child: CustomScrollView(slivers: [grid]))
+              ]);
+      },
     );
   }
 }
@@ -695,16 +770,15 @@ class _CollectionCard extends StatelessWidget {
       menu: PopupMenuButton<String>(
         tooltip: 'More',
         icon: const Icon(Icons.more_vert, size: 20),
-        onSelected: (v) => v == 'edit' ? editCollection(context, collection) : deleteCollectionWithUndo(context, collection),
+        onSelected: (v) =>
+            v == 'edit' ? editCollection(context, collection) : deleteCollectionWithUndo(context, collection),
         itemBuilder: (_) => [
           const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit'))),
           PopupMenuItem(
-            value: 'delete',
-            child: ListTile(
-              leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
-              title: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-          ),
+              value: 'delete',
+              child: ListTile(
+                  leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                  title: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)))),
         ],
       ),
     );
@@ -803,16 +877,13 @@ class _ItemCard extends StatelessWidget {
             : deleteWithUndo(ScaffoldMessenger.of(context), item),
         itemBuilder: (_) => [
           const PopupMenuItem(
-            value: 'collections',
-            child: ListTile(leading: Icon(Icons.collections_bookmark_outlined), title: Text('Collections…')),
-          ),
+              value: 'collections',
+              child: ListTile(leading: Icon(Icons.collections_bookmark_outlined), title: Text('Collections…'))),
           PopupMenuItem(
-            value: 'delete',
-            child: ListTile(
-              leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
-              title: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-          ),
+              value: 'delete',
+              child: ListTile(
+                  leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                  title: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)))),
         ],
       ),
     );
