@@ -23,7 +23,7 @@ class GeminiService {
   Future<GenerativeModel> _getModel() async {
     final apiKey = await _getApiKey();
     return GenerativeModel(
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash-lite',
       apiKey: apiKey,
     );
   }
