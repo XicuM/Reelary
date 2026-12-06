@@ -1,148 +1,147 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
-import 'package:google_generative_ai/google_generative_ai.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+
 import '../models/item.dart';
 import 'settings_service.dart';
 
+/// Reads posts with Gemini's REST API. Media goes up through the Files API,
+/// which has no request size limit, and is deleted once read.
 class GeminiService {
-  Future<String> _getApiKey() async {
-    // Try to get API key from settings first, then fallback to .env
-    String? apiKey = await SettingsService.getEffectiveGeminiKey();
-    
-    if (apiKey == null || apiKey.isEmpty) {
-      throw Exception(
-          'GEMINI_API_KEY not found. Please configure it in Settings or add to .env file.');
+  static const _model = 'gemini-3.5-flash-lite';
+  static const _base = 'https://generativelanguage.googleapis.com';
+  static const _mimeTypes = {
+    '.mp4': 'video/mp4',
+    '.mov': 'video/quicktime',
+    '.avi': 'video/x-msvideo',
+    '.wmv': 'video/x-ms-wmv',
+    '.mpg': 'video/mpeg',
+    '.mpeg': 'video/mpeg',
+    '.webm': 'video/webm',
+    '.flv': 'video/x-flv',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.heic': 'image/heic',
+    '.heif': 'image/heif',
+  };
+
+  final http.Client _client;
+
+  /// [apiKey] defaults to the one in Settings.
+  final String? _apiKey;
+
+  GeminiService({http.Client? client, String? apiKey})
+      : _client = client ?? http.Client(),
+        _apiKey = apiKey;
+
+  /// The response's JSON, or an exception with Gemini's error message.
+  static Map<String, dynamic> _json(http.Response r) {
+    Object? body;
+    try {
+      body = jsonDecode(r.body);
+    } on FormatException {
+      body = null;
     }
-    return apiKey;
+    if (r.statusCode == 200 && body is Map<String, dynamic>) return body;
+    final message = body is Map && body['error'] is Map ? body['error']['message'] : r.body;
+    throw Exception('Gemini error ${r.statusCode}: $message');
   }
 
-  Future<GenerativeModel> _getModel() async {
-    final apiKey = await _getApiKey();
-    return GenerativeModel(
-      model: 'gemini-3.5-flash-lite',
-      apiKey: apiKey,
-      generationConfig: GenerationConfig(responseMimeType: 'application/json'),
+  /// Uploads [path] and waits until Gemini can use it. Returns its file
+  /// resource: name, uri, mimeType and state.
+  Future<Map<String, dynamic>> _upload(String path, Map<String, String> auth) async {
+    final bytes = await File(path).readAsBytes();
+    final start = await _client.post(
+      Uri.parse('$_base/upload/v1beta/files'),
+      headers: {
+        ...auth,
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': '${bytes.length}',
+        'X-Goog-Upload-Header-Content-Type': _mimeTypes[p.extension(path).toLowerCase()] ?? 'video/mp4',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'file': {'display_name': p.basename(path)}
+      }),
     );
-  }
-
-  String _getMimeType(String filePath) {
-    final ext = filePath.split('.').last.toLowerCase();
-    switch (ext) {
-      case 'mp4':
-        return 'video/mp4';
-      case 'mov':
-        return 'video/quicktime';
-      case 'avi':
-        return 'video/x-msvideo';
-      case 'wmv':
-        return 'video/x-ms-wmv';
-      case 'mpg':
-      case 'mpeg':
-        return 'video/mpeg';
-      case 'webm':
-        return 'video/webm';
-      case 'flv':
-        return 'video/x-flv';
-      case 'jpg':
-      case 'jpeg':
-        return 'image/jpeg';
-      case 'png':
-        return 'image/png';
-      case 'webp':
-        return 'image/webp';
-      case 'heic':
-        return 'image/heic';
-      case 'heif':
-        return 'image/heif';
-      default:
-        return 'video/mp4'; // Default fallback
+    final url = start.headers['x-goog-upload-url'];
+    if (url == null) {
+      _json(start); // Throws Gemini's error, if it gave one.
+      throw Exception('Gemini did not accept the upload.');
     }
-  }
+    final done = await _client.post(
+      Uri.parse(url),
+      headers: {...auth, 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize'},
+      body: bytes,
+    );
+    var file = _json(done)['file'] as Map<String, dynamic>;
 
-  static const Duration _rateLimitWindow = Duration(minutes: 1);
-  static const int _maxRequestsPerWindow = 15;
-  static const String _prefsKey = 'gemini_request_timestamps';
-
-  Future<void> _enforceRateLimit() async {
-    final prefs = await SharedPreferences.getInstance();
-    
-    while (true) {
-      final now = DateTime.now();
-      
-      // 1. Load and parse timestamps
-      List<String> storedTimestamps = prefs.getStringList(_prefsKey) ?? [];
-      List<DateTime> timestamps = storedTimestamps
-          .map((ts) => DateTime.tryParse(ts))
-          .where((dt) => dt != null)
-          .cast<DateTime>()
-          .toList();
-
-      // 2. Prune timestamps older than the window
-      timestamps.removeWhere((t) => now.difference(t) > _rateLimitWindow);
-
-      // 3. Check if we have space in the window
-      if (timestamps.length < _maxRequestsPerWindow) {
-        timestamps.add(now); // Reserve the slot
-        // Save back to prefs
-        await prefs.setStringList(_prefsKey, timestamps.map((t) => t.toIso8601String()).toList());
-        return; // Proceed
-      }
-
-      // 4. If full, calculate wait time based on the oldest request
-      // We sort just in case, though they should be chronological
-      timestamps.sort();
-      final oldest = timestamps.first;
-      final timeSinceOldest = now.difference(oldest);
-      final waitTime = _rateLimitWindow - timeSinceOldest + const Duration(milliseconds: 200); // + buffer
-
-      if (waitTime > Duration.zero) {
-        debugPrint('Client-side rate limit ($_maxRequestsPerWindow/min) reached. Waiting ${waitTime.inSeconds}s...');
-        await Future.delayed(waitTime);
-        // After waiting, loop repeats to re-check storage (in case another process updated it, theoretically)
-      } else {
-        await Future.delayed(const Duration(milliseconds: 100));
-      }
+    // Videos are processed before they can be read.
+    final deadline = DateTime.now().add(const Duration(minutes: 5));
+    while (file['state'] == 'PROCESSING') {
+      if (DateTime.now().isAfter(deadline)) throw Exception('Gemini took too long to process ${p.basename(path)}.');
+      await Future.delayed(const Duration(seconds: 2));
+      file = _json(await _client.get(Uri.parse('$_base/v1beta/${file['name']}'), headers: auth));
     }
-  }
-
-  Future<T> _retryWithBackoff<T>(Future<T> Function() operation, {int maxRetries = 3}) async {
-    int attempts = 0;
-    while (true) {
-      await _enforceRateLimit();
-      try {
-        return await operation();
-      } catch (e) {
-        attempts++;
-        if (attempts >= maxRetries) rethrow;
-
-        if (e.toString().contains('429') || e.toString().contains('quota')) {
-          // Exponential backoff: 2s, 4s, 8s
-          final delay = Duration(seconds: 2 * attempts);
-          debugPrint('Quota exceeded. Retrying in ${delay.inSeconds} seconds... (Attempt $attempts/$maxRetries)');
-          await Future.delayed(delay);
-        } else {
-          rethrow;
-        }
-      }
-    }
+    if (file['state'] == 'FAILED') throw Exception('Gemini could not read ${p.basename(path)}.');
+    return file;
   }
 
   /// Reads a post's media and caption into an item without media or id.
   /// [type] other than auto fills only that section.
-  Future<Item> extract({required List<String> mediaPaths, String? caption, ContentType type = ContentType.auto}) {
-    return _retryWithBackoff(() async {
-      final parts = <Part>[TextPart(extractionPrompt(caption: caption, type: type, today: DateTime.now()))];
-      for (final path in mediaPaths) {
-        final file = File(path);
-        if (await file.exists()) parts.add(DataPart(_getMimeType(path), await file.readAsBytes()));
+  Future<Item> extract({required List<String> mediaPaths, String? caption, ContentType type = ContentType.auto}) async {
+    final key = _apiKey ?? await SettingsService.getEffectiveGeminiKey();
+    if (key == null || key.isEmpty) throw Exception('Add a Gemini API key in Settings.');
+    final auth = {'x-goog-api-key': key};
+
+    final files = await Future.wait([
+      for (final path in mediaPaths)
+        if (File(path).existsSync()) _upload(path, auth),
+    ]);
+    try {
+      final body = jsonEncode({
+        'contents': [
+          {
+            'parts': [
+              {'text': extractionPrompt(caption: caption, type: type, today: DateTime.now())},
+              for (final f in files)
+                {
+                  'file_data': {'mime_type': f['mimeType'], 'file_uri': f['uri']}
+                },
+            ],
+          }
+        ],
+        'generationConfig': {'responseMimeType': 'application/json'},
+      });
+      for (var attempt = 1;; attempt++) {
+        final response = await _client.post(
+          Uri.parse('$_base/v1beta/models/$_model:generateContent'),
+          headers: {...auth, 'Content-Type': 'application/json'},
+          body: body,
+        );
+        // Busy or over the per-minute quota: wait 2 s, then 4 s.
+        if ((response.statusCode == 429 || response.statusCode == 503) && attempt < 3) {
+          await Future.delayed(Duration(seconds: 2 * attempt));
+          continue;
+        }
+        final candidates = _json(response)['candidates'];
+        final content = candidates is List && candidates.isNotEmpty ? candidates.first['content'] : null;
+        final parts = content is Map ? content['parts'] : null;
+        final text = parts is List ? parts.map((part) => part['text'] ?? '').join() : '';
+        if (text.isEmpty) throw Exception('Gemini returned nothing.');
+        return parseExtraction(jsonDecode(text) as Map<String, dynamic>, type);
       }
-      final response = await (await _getModel()).generateContent([Content.multi(parts)]);
-      final text = response.text;
-      if (text == null) throw Exception('Gemini returned nothing.');
-      return parseExtraction(jsonDecode(text) as Map<String, dynamic>, type);
-    });
+    } finally {
+      // Uploads expire after two days anyway, so a failed delete is fine.
+      for (final f in files) {
+        _client.delete(Uri.parse('$_base/v1beta/${f['name']}'), headers: auth).ignore();
+      }
+    }
   }
 }
 

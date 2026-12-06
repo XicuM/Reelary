@@ -33,9 +33,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Create dummy .env
-        run: touch .env
-
       - name: Run Flutter tests
         run: flutter test
 
@@ -63,9 +60,6 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
-
-      - name: Create dummy .env
-        run: touch .env
 
       - name: Build APK
         run: flutter build apk --release

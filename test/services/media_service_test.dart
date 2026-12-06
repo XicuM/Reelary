@@ -23,6 +23,12 @@ void main() {
       expect(extractUrl(text), 'https://www.instagram.com/reel/C12345/');
     });
 
+    test('takes the story ID, not the username, from story links', () {
+      const text = 'https://www.instagram.com/stories/johndoe/3312345678901234567/';
+      expect(extractUrl(text), text);
+      expect(MediaService.extractPostId(text), '3312345678901234567');
+    });
+
     test('handles short instagram links', () {
       const text = 'https://instagram.com/p/12345';
       expect(extractUrl(text), contains('instagram.com/p/12345'));

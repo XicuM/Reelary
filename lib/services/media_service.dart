@@ -3,16 +3,16 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'settings_service.dart';
 
 /// Downloads media from Instagram (via RapidAPI) and TikTok (via tikwm.com).
 class MediaService {
   /// Matches a supported post URL. The post ID is in the first non-null group.
-  /// Instagram: /p/, /reel/, /tv/, /stories/ (optionally prefixed by a username).
+  /// Instagram: /p/, /reel/, /tv/ (optionally prefixed by a username) and
+  /// `/stories/{user}/{id}`.
   /// TikTok: `/@user/video/{id}`, `/@user/photo/{id}`, and vm./vt./tiktok.com/t/ short links.
   static final RegExp urlPattern = RegExp(
-    r'https?://(?:[a-z0-9-]+\.)?instagram\.com/(?:[\w.]+/(?:stories/)?)?(?:p|reels?|tv|stories)/([\w-]+)/?'
+    r'https?://(?:[a-z0-9-]+\.)?instagram\.com/(?:stories/[\w.]+/(\d+)|(?:[\w.]+/)?(?:p|reels?|tv)/([\w-]+))/?'
     r'|https?://(?:[a-z0-9-]+\.)?tiktok\.com/@[\w.-]+/(?:video|photo)/(\d+)/?'
     r'|https?://(?:(?:vm|vt)\.tiktok\.com|(?:www\.)?tiktok\.com/t)/([\w-]+)/?',
     caseSensitive: false,
@@ -22,7 +22,7 @@ class MediaService {
   static String? extractPostId(String url) {
     final match = urlPattern.firstMatch(url);
     if (match == null) return null;
-    return match.group(1) ?? match.group(2) ?? match.group(3);
+    return match.group(1) ?? match.group(2) ?? match.group(3) ?? match.group(4);
   }
 
   static const String invalidUrlMessage =
@@ -38,9 +38,8 @@ class MediaService {
     return await SettingsService.getEffectiveRapidApiKey() ?? '';
   }
   
-  String get _rapidApiHost =>
-      dotenv.env['RAPIDAPI_HOST'] ?? 'instagram-looter2.p.rapidapi.com';
-  String get _endpoint => dotenv.env['INSTAGRAM_POST_INFO_ENDPOINT'] ?? '/post';
+  static const _rapidApiHost = 'instagram-looter2.p.rapidapi.com';
+  static const _endpoint = '/post';
 
   /// Downloads all media of an Instagram or TikTok post. Returns the local
   /// paths and the post's caption, when the API gives one.
@@ -109,7 +108,7 @@ class MediaService {
     
     if (rapidApiKey.isEmpty) {
       throw Exception('RapidAPI key not configured.\n\n'
-          'Please configure it in Settings or add RAPIDAPI_KEY to your .env file.\n'
+          'Please add it in Settings (or RAPIDAPI_KEY in .env on desktop).\n'
           'Sign up at: https://rapidapi.com/\n'
           'Subscribe to: Instagram Looter API\n'
           'https://rapidapi.com/irrors-apis/api/instagram-looter2\n\n'
@@ -249,13 +248,11 @@ class MediaService {
     }
   }
 
-  /// The folder that holds every saved item's media files.
-  static Future<Directory> libraryDir() async {
-    final base = Platform.isWindows
-        ? await getApplicationSupportDirectory()
-        : await getApplicationDocumentsDirectory();
-    return Directory('${base.path}/reelary_downloads').create(recursive: true);
-  }
+  /// The folder that holds every saved item's media files. Older versions
+  /// used the documents folder (~/Documents on Linux); items saved then keep
+  /// their paths, and move here when read again.
+  static Future<Directory> libraryDir() async =>
+      Directory('${(await getApplicationSupportDirectory()).path}/reelary_downloads').create(recursive: true);
 
   /// Downloads a file from URL and saves it locally
   Future<String> _downloadFile(String url, int index) async {
@@ -294,16 +291,6 @@ class MediaService {
     } catch (e) {
       debugPrint('Error downloading file: $e');
       rethrow;
-    }
-  }
-
-  /// Checks if network is available
-  Future<bool> isNetworkAvailable() async {
-    try {
-      final result = await InternetAddress.lookup('google.com');
-      return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
-    } catch (e) {
-      return false;
     }
   }
 }
