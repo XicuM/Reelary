@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/recipe.dart';
 import '../models/place.dart';
@@ -10,8 +9,6 @@ import '../models/location.dart';
 import 'settings_service.dart';
 
 class GeminiService {
-  GenerativeModel? _model;
-
   Future<String> _getApiKey() async {
     // Try to get API key from settings first, then fallback to .env
     String? apiKey = await SettingsService.getEffectiveGeminiKey();
@@ -24,15 +21,11 @@ class GeminiService {
   }
 
   Future<GenerativeModel> _getModel() async {
-    if (_model != null) return _model!;
-    
     final apiKey = await _getApiKey();
-    
-    _model = GenerativeModel(
+    return GenerativeModel(
       model: 'gemini-3-flash-preview',
       apiKey: apiKey,
     );
-    return _model!;
   }
 
   String _getMimeType(String filePath) {
@@ -106,7 +99,7 @@ class GeminiService {
       final waitTime = _rateLimitWindow - timeSinceOldest + const Duration(milliseconds: 200); // + buffer
 
       if (waitTime > Duration.zero) {
-        debugPrint('Client-side persistent rate limit (2 RPM) reached. Waiting ${waitTime.inSeconds}s...');
+        debugPrint('Client-side rate limit ($_maxRequestsPerWindow/min) reached. Waiting ${waitTime.inSeconds}s...');
         await Future.delayed(waitTime);
         // After waiting, loop repeats to re-check storage (in case another process updated it, theoretically)
       } else {
@@ -116,11 +109,9 @@ class GeminiService {
   }
 
   Future<T> _retryWithBackoff<T>(Future<T> Function() operation, {int maxRetries = 3}) async {
-    // Enforce client-side rate limit BEFORE attempting
-    await _enforceRateLimit();
-
     int attempts = 0;
     while (true) {
+      await _enforceRateLimit();
       try {
         return await operation();
       } catch (e) {
@@ -189,7 +180,6 @@ A recipe filmed inside a restaurant is a recipe.
     required String videoUrl,
   }) async {
     return _retryWithBackoff(() async {
-      final key = await _getApiKey(); // Ensure key is fresh
       final model = await _getModel();
       
       final List<Part> parts = [];
@@ -460,8 +450,8 @@ A recipe filmed inside a restaurant is a recipe.
       
       final prompt = '''
       Analyze the provided media and write a brief, engaging description for this place.
-      Current Title: \$currentTitle
-      \${currentDescription.isNotEmpty ? "Current Description: \$currentDescription\\n" : ""}
+      Current Title: $currentTitle
+      ${currentDescription.isNotEmpty ? "Current Description: $currentDescription\n" : ""}
       
       Please provide a brief description (2-3 sentences) of what's shown or mentioned.
       Focus on the atmosphere, key features, or why someone might want to visit.
