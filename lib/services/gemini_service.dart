@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../models/item.dart';
 import 'settings_service.dart';
+import 'video_service.dart';
 
 /// Reads posts with Gemini's REST API. Media goes up through the Files API,
 /// which has no request size limit, and is deleted once read.
@@ -99,9 +100,19 @@ class GeminiService {
     if (key == null || key.isEmpty) throw Exception('Add a Gemini API key in Settings.');
     final auth = {'x-goog-api-key': key};
 
+    Future<Map<String, dynamic>> read(String path) async {
+      final video = _mimeTypes[p.extension(path).toLowerCase()]?.startsWith('video/') ?? true;
+      final small = video ? await VideoService().shrinkForReading(path) : null;
+      try {
+        return await _upload(small ?? path, auth);
+      } finally {
+        if (small != null) File(small).delete().ignore();
+      }
+    }
+
     final files = await Future.wait([
       for (final path in mediaPaths)
-        if (File(path).existsSync()) _upload(path, auth),
+        if (File(path).existsSync()) read(path),
     ]);
     try {
       final body = jsonEncode({
