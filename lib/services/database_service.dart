@@ -21,6 +21,7 @@ class DatabaseService {
   }
 
   static Future<void> exportDatabase(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final dbPath = await _dbPath;
       final file = File(dbPath);
@@ -31,19 +32,22 @@ class DatabaseService {
         await file.copy(backupFile.path);
 
         final xFile = XFile(backupFile.path);
-        await Share.shareXFiles(
-          [xFile],
-          text: 'Here is my Reelary database backup.',
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [xFile],
+            text: 'Here is my Reelary database backup.',
+          ),
         );
       } else {
-        _showSnackBar(context, 'Database not found.', isError: true);
+        _showSnackBar(messenger, 'Database not found.', isError: true);
       }
     } catch (e) {
-      _showSnackBar(context, 'Error exporting database: $e', isError: true);
+      _showSnackBar(messenger, 'Error exporting database: $e', isError: true);
     }
   }
 
   static Future<void> importDatabase(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.any,
@@ -53,17 +57,17 @@ class DatabaseService {
         final pickedFile = File(result.files.single.path!);
         
         // Merge the imported database with the existing one
-        await _mergeDatabase(pickedFile, context);
+        await _mergeDatabase(pickedFile, messenger);
 
       } else {
-        _showSnackBar(context, 'No file selected.');
+        _showSnackBar(messenger, 'No file selected.');
       }
     } catch (e) {
-      _showSnackBar(context, 'Error importing database: $e', isError: true);
+      _showSnackBar(messenger, 'Error importing database: $e', isError: true);
     }
   }
 
-  static Future<void> _mergeDatabase(File importedFile, BuildContext context) async {
+  static Future<void> _mergeDatabase(File importedFile, ScaffoldMessengerState messenger) async {
     Database? importedDb;
     int mergedRecipes = 0;
     int mergedPlaces = 0;
@@ -210,17 +214,17 @@ class DatabaseService {
         }
       }
 
-      _showSnackBar(context, 'Merge Complete: Added $mergedRecipes recipes and $mergedPlaces places.');
+      _showSnackBar(messenger, 'Merge Complete: Added $mergedRecipes recipes and $mergedPlaces places.');
 
     } catch (e) {
-      _showSnackBar(context, 'Error merging database: $e', isError: true);
+      _showSnackBar(messenger, 'Error merging database: $e', isError: true);
     } finally {
       await importedDb?.close();
     }
   }
 
-  static void _showSnackBar(BuildContext context, String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
+  static void _showSnackBar(ScaffoldMessengerState messenger, String message, {bool isError = false}) {
+    messenger.showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: isError ? Colors.red : Colors.green,

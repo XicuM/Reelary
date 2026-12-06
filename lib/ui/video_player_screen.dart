@@ -19,7 +19,7 @@ class VideoPlayerScreen extends StatefulWidget {
 }
 
 class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
-  late VideoPlayerController _videoPlayerController;
+  VideoPlayerController? _videoPlayerController;
   ChewieController? _chewieController;
   bool _isInitialized = false;
   String? _error;
@@ -73,12 +73,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         return;
       }
 
-      _videoPlayerController = VideoPlayerController.file(file);
-      await _videoPlayerController.initialize();
+      final controller = VideoPlayerController.file(file);
+      _videoPlayerController = controller;
+      await controller.initialize();
 
       _chewieController = ChewieController(
-        videoPlayerController: _videoPlayerController,
-        aspectRatio: _videoPlayerController.value.aspectRatio,
+        videoPlayerController: controller,
+        aspectRatio: controller.value.aspectRatio,
         autoPlay: true,
         looping: true,
         errorBuilder: (context, errorMessage) {
@@ -103,7 +104,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   @override
   void dispose() {
-    _videoPlayerController.dispose();
+    _videoPlayerController?.dispose();
     _chewieController?.dispose();
     super.dispose();
   }

@@ -291,6 +291,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
       const SnackBar(content: Text('Regenerating description with AI...')),
     );
     try {
+      final placeProvider = Provider.of<PlaceProvider>(context, listen: false);
       final geminiService = GeminiService();
       final newDescription = await geminiService.regeneratePlaceDescription(
         mediaPaths: _currentPlace.mediaPaths,
@@ -300,7 +301,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
       );
 
       final updatedPlace = _currentPlace.copyWith(description: newDescription);
-      await Provider.of<PlaceProvider>(context, listen: false).updatePlace(updatedPlace);
+      await placeProvider.updatePlace(updatedPlace);
       
       await _refreshPlace();
 
@@ -668,10 +669,11 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
         trailing: IconButton(
           icon: const Icon(Icons.copy),
           onPressed: () async {
+            final messenger = ScaffoldMessenger.of(context);
             await Clipboard.setData(
                 ClipboardData(text: _currentPlace.videoUrl));
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
+              messenger.showSnackBar(
                 const SnackBar(
                   content: Text('URL copied to clipboard'),
                   duration: Duration(seconds: 2),
