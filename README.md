@@ -12,7 +12,7 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
 
 - 📱 **One library for everything**: Each saved post is one item that can hold a recipe, places, a workout, events, and books/films/music/games
 - ✨ **Auto or chosen type**: Gemini fills every section it clearly finds, or only the type you pick when saving
-- 🗺️ **Interactive Maps**: View all saved places on Google Maps with navigation
+- 🗺️ **Map view**: Switch any list to a map that keeps your search, collection and place-kind filters, and opens where you are when you have saved places nearby
 - 📁 **Collections**: Group items into emoji collections; an item can be in several
 - 🎨 **Material Design 3**: Modern, beautiful UI with dark mode support
 - ✅ **Tick things off**: Recipe steps, workout exercises, and books or films you have finished
@@ -58,7 +58,7 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
     
     **b) RapidAPI Key**
     1. Sign up at [RapidAPI](https://rapidapi.com/)
-    2. Subscribe to [Instagram Premium API 2023](https://rapidapi.com/sainikhilmaremanda-jgDbPvTvR/api/instagram-premium-api-2023) (has free tier)
+    2. Subscribe to [Instagram Looter](https://rapidapi.com/irrors-apis/api/instagram-looter2) (has free tier)
     3. Copy your API key from the dashboard
     
     **c) Google Maps API Key**
@@ -80,13 +80,16 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
     GMSServices.provideAPIKey("YOUR_GOOGLE_MAPS_API_KEY")
     ```
     
-    **d) Update .env file**
-    Open the `.env` file in the root directory and add your keys:
+    **d) Add your keys in the app**
+    Paste the Gemini and RapidAPI keys into Settings. They are kept in the
+    platform's secure storage (Android Keystore, the iOS Keychain, or the
+    Secret Service keyring on Linux), never in the app's files.
+
+    On desktop you can instead put them in a `.env` file in the folder you
+    run the app from. It is read at runtime and never bundled into a build:
     ```
     GEMINI_API_KEY=your_gemini_key_here
     RAPIDAPI_KEY=your_rapidapi_key_here
-    RAPIDAPI_HOST=instagram-premium-api-2023.p.rapidapi.com
-    INSTAGRAM_POST_INFO_ENDPOINT=/v1/post_info
     ```
 
 4.  **Run the App**
@@ -98,7 +101,7 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
 
 ### Saving
 -   **Share to App**: Share an Instagram Reel, a TikTok video, photos, videos or .cook files to Reelary, choose a type (or leave it on Auto) and tap Save
--   **Add button**: Paste a link (one on your clipboard is filled in), or pick photos, videos or .cook files
+-   **Add button**: Paste a link (the paste button fills it from your clipboard), or pick photos, videos or .cook files
 -   **Read again**: Re-run Gemini on an item's saved media, for everything or one type only
 
 ### Browsing
