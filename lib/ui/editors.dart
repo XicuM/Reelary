@@ -6,8 +6,12 @@ import '../services/geocoding_service.dart';
 
 class _Field {
   final String key, label, hint;
-  final bool multiline;
-  const _Field(this.key, this.label, {this.hint = '', this.multiline = false});
+  final bool multiline, date, optional;
+
+  /// A fixed set of values to pick from, instead of typing.
+  final List<String>? options;
+  const _Field(this.key, this.label,
+      {this.hint = '', this.multiline = false, this.date = false, this.optional = true, this.options});
 }
 
 const _cooklangHint = 'One step per paragraph. Mark ingredients as @flour{200%g} or @salt.';
@@ -24,7 +28,7 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
           'equipment': item.recipe?.equipment.join(', ') ?? '',
         },
         const [
-          _Field('category', 'Meal', hint: 'Breakfast, Mains, Sides, Desserts, Drinks or Snacks'),
+          _Field('category', 'Meal', options: Recipe.categories),
           _Field('servings', 'Servings'),
           _Field('equipment', 'Equipment', hint: 'Separate with commas'),
         ],
@@ -45,10 +49,10 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
         <String, String>{},
         const <_Field>[],
         [for (final p in item.places) p.toMap()],
-        const [
+        [
           _Field('name', 'Name'),
           _Field('tip', 'What to order or do'),
-          _Field('kind', 'Kind', hint: 'Eat & drink, Sights, Outdoors or Activities'),
+          _Field('kind', 'Kind', options: Place.kindIcons.keys.toList()),
           _Field('address', 'Address'),
           _Field('city', 'City'),
           _Field('country', 'Country'),
@@ -59,7 +63,7 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
         'Workout',
         {'focus': item.workout?.focus ?? '', 'equipment': item.workout?.equipment.join(', ') ?? ''},
         const [
-          _Field('focus', 'Focus', hint: 'Full body, Upper body, Legs, Core, Cardio or Mobility'),
+          _Field('focus', 'Focus', options: Workout.focuses),
           _Field('equipment', 'Equipment', hint: 'Separate with commas'),
         ],
         [for (final e in item.workout?.exercises ?? <Exercise>[]) e.toMap()],
@@ -80,8 +84,8 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
         [for (final e in item.events) e.toMap()],
         const [
           _Field('name', 'Name'),
-          _Field('start', 'Starts', hint: 'YYYY-MM-DD'),
-          _Field('end', 'Ends', hint: 'YYYY-MM-DD'),
+          _Field('start', 'Starts', date: true),
+          _Field('end', 'Ends', date: true),
           _Field('time', 'Time'),
           _Field('place', 'Where'),
           _Field('price', 'Price'),
@@ -94,9 +98,9 @@ Future<Item?> editSection(BuildContext context, Section section, Item item) asyn
         <String, String>{},
         const <_Field>[],
         [for (final w in item.works) w.toMap()],
-        const [
+        [
           _Field('name', 'Title'),
-          _Field('kind', 'Kind', hint: 'book, film, show, music, podcast or game'),
+          _Field('kind', 'Kind', options: Work.kinds, optional: false),
           _Field('creator', 'By'),
           _Field('year', 'Year'),
           _Field('why', 'Why'),
@@ -226,6 +230,13 @@ class _EditorState extends State<_Editor> {
     for (final e in widget.entries) (e, _controllers(e)),
   ];
 
+  // Everything typed so far, to tell whether leaving would lose changes.
+  String _snapshot() => [
+        for (final c in _header.values) c.text,
+        for (final e in _entries) [for (final c in e.$2.values) c.text].join('\u0000'),
+      ].join('\u0001');
+  late final String _initial = _snapshot();
+
   Map<String, TextEditingController> _controllers(Map<String, dynamic> e) => {
         for (final f in widget.entryFields) f.key: TextEditingController(text: e[f.key]?.toString() ?? ''),
       };
@@ -253,18 +264,87 @@ class _EditorState extends State<_Editor> {
     Navigator.pop(context, ({for (final h in _header.entries) h.key: h.value.text.trim()}, entries));
   }
 
-  Widget _field(_Field f, TextEditingController c) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: TextField(
-          controller: c,
-          minLines: f.multiline ? 4 : 1,
-          maxLines: f.multiline ? null : 1,
-          decoration: InputDecoration(labelText: f.label, helperText: f.hint.isEmpty ? null : f.hint, helperMaxLines: 2),
-        ),
-      );
+  Widget _field(_Field f, TextEditingController c) {
+    final options = f.options;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: options != null
+          ? DropdownButtonFormField<String>(
+              key: ObjectKey(c),
+              // A value from before, such as a typo, stays pickable.
+              initialValue: c.text,
+              decoration: InputDecoration(labelText: f.label),
+              items: [
+                if (f.optional) const DropdownMenuItem(value: '', child: Text('None')),
+                for (final o in [...options, if (c.text.isNotEmpty && !options.contains(c.text)) c.text])
+                  DropdownMenuItem(value: o, child: Text(o)),
+              ],
+              onChanged: (v) => setState(() => c.text = v ?? ''),
+            )
+          : TextField(
+              controller: c,
+              readOnly: f.date,
+              minLines: f.multiline ? 4 : 1,
+              maxLines: f.multiline ? null : 1,
+              onChanged: (_) => setState(() {}),
+              onTap: f.date
+                  ? () async {
+                      final now = DateTime.now();
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: DateTime.tryParse(c.text) ?? now,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (picked != null) {
+                        setState(() => c.text = picked.toIso8601String().substring(0, 10));
+                      }
+                    }
+                  : null,
+              decoration: InputDecoration(
+                labelText: f.label,
+                helperText: f.hint.isEmpty ? null : f.hint,
+                helperMaxLines: 2,
+                suffixIcon: !f.date
+                    ? null
+                    : c.text.isEmpty
+                        ? const Icon(Icons.calendar_today_outlined)
+                        : IconButton(
+                            tooltip: 'Clear',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() => c.clear()),
+                          ),
+              ),
+            ),
+    );
+  }
+
+  Future<void> _confirmDiscard() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard changes?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep editing')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Discard')),
+        ],
+      ),
+    );
+    if (discard == true && mounted) Navigator.pop(context);
+  }
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _snapshot() == _initial,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscard();
+      },
+      child: _scaffold(),
+    );
+  }
+
+  Widget _scaffold() {
     return Scaffold(
       appBar: AppBar(
         title: Text('Edit ${widget.title.toLowerCase()}'),

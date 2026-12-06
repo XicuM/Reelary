@@ -6,15 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/item.dart';
 import 'item_screen.dart';
 
-/// Place kinds as the map's chips show them.
-String placeKindLabel(String kind) => switch (kind) {
-      'Eat & drink' => '🍽️ Eat & drink',
-      'Sights' => '🏛️ Sights',
-      'Outdoors' => '🌳 Outdoors',
-      'Activities' => '🎟️ Activities',
-      _ => kind,
-    };
-
 /// [items]' places on a map. Tapping a marker shows the place, with buttons
 /// to navigate there or open its item. With [nearMe] the map starts on the
 /// user when they have saved places around them, as when travelling.

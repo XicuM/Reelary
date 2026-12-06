@@ -104,7 +104,9 @@ CREATE TABLE item_collections (
         id = await txn.insert('items', item.toRow());
       } else {
         id = item.id!;
-        await txn.update('items', item.toRow(), where: 'id = ?', whereArgs: [id]);
+        // A deleted item put back by undo has no row left to update.
+        final updated = await txn.update('items', item.toRow(), where: 'id = ?', whereArgs: [id]);
+        if (updated == 0) await txn.insert('items', item.toRow());
       }
       await txn.delete('item_collections', where: 'itemId = ?', whereArgs: [id]);
       for (final c in item.collectionIds) {
@@ -129,7 +131,8 @@ CREATE TABLE item_collections (
     if (c.id == null) {
       await db.insert('collections', c.toRow());
     } else {
-      await db.update('collections', c.toRow(), where: 'id = ?', whereArgs: [c.id]);
+      final updated = await db.update('collections', c.toRow(), where: 'id = ?', whereArgs: [c.id]);
+      if (updated == 0) await db.insert('collections', c.toRow());
     }
   }
 

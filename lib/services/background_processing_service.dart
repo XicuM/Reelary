@@ -11,6 +11,10 @@ class ProcessingState {
   final bool showProgress;
   final int progress;
   final int maxProgress;
+  final bool isError;
+
+  /// Set on an error that can be tried again.
+  final VoidCallback? onRetry;
 
   ProcessingState({
     required this.title,
@@ -18,6 +22,8 @@ class ProcessingState {
     this.showProgress = false,
     this.progress = 0,
     this.maxProgress = 100,
+    this.isError = false,
+    this.onRetry,
   });
 }
 
@@ -157,9 +163,15 @@ class BackgroundProcessingService {
     }
   }
 
-  Future<void> stopService() async {
+  /// Shows [content] in the app until the user dismisses it.
+  void showError(String title, String content, {VoidCallback? retry}) =>
+      _progressAndStatusController.add(ProcessingState(title: title, content: content, isError: true, onRetry: retry));
+
+  void dismiss() => _progressAndStatusController.add(null);
+
+  Future<void> stopService({bool keepOverlay = false}) async {
     // Send null to clear overlay
-    _progressAndStatusController.add(null);
+    if (!keepOverlay) dismiss();
 
     if (Platform.isAndroid || Platform.isIOS) {
         final service = FlutterBackgroundService();

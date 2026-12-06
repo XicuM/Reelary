@@ -36,6 +36,15 @@ class LibraryProvider with ChangeNotifier {
     await load();
   }
 
+  /// Puts a deleted collection back with its items.
+  Future<void> restoreCollection(Collection c, Set<int> itemIds) async {
+    await Db.instance.saveCollection(c);
+    for (final i in items.where((i) => itemIds.contains(i.id))) {
+      await Db.instance.saveItem(i.copyWith(collectionIds: {...i.collectionIds, c.id!}));
+    }
+    await load();
+  }
+
   Future<void> deleteCollection(int id) async {
     await Db.instance.deleteCollection(id);
     await load();

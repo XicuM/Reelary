@@ -9,6 +9,7 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import '../models/item.dart';
 import '../providers/library_provider.dart';
 import '../services/settings_service.dart';
+import 'actions.dart';
 import 'add_sheet.dart';
 import 'item_screen.dart';
 import 'map_screen.dart';
@@ -180,7 +181,7 @@ class _TabPage extends StatelessWidget {
         final q = value.trim().toLowerCase();
         return Scaffold(
           floatingActionButton: tab == 0
-              ? _AddButton(tooltip: 'Add', onPressed: () => showAddSheet(context))
+              ? _AddButton(tooltip: 'Save a post', onPressed: () => showAddSheet(context))
               : _AddButton(tooltip: 'New collection', onPressed: () => editCollection(context)),
           body: SafeArea(
             child: Column(
@@ -188,7 +189,7 @@ class _TabPage extends StatelessWidget {
                 _SearchHeader(
                   controller: search,
                   title: const _Wordmark(),
-                  hint: 'Search',
+                  hint: 'Search in Reelary',
                   onChanged: (v) => query.value = v,
                 ),
                 Expanded(child: q.isNotEmpty || tab == 0 ? _Library(query: q) : const _Collections()),
@@ -225,7 +226,7 @@ class _Wordmark extends StatelessWidget {
       );
 }
 
-/// The + button, styled like the search bar.
+/// The + button.
 class _AddButton extends StatelessWidget {
   final String tooltip;
   final VoidCallback onPressed;
@@ -236,12 +237,7 @@ class _AddButton extends StatelessWidget {
         tooltip: tooltip,
         onPressed: onPressed,
         shape: const CircleBorder(),
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
-        elevation: 0,
-        focusElevation: 0,
-        hoverElevation: 0,
-        highlightElevation: 0,
-        child: _brand(context, const Icon(Icons.add, size: 32, weight: 700)),
+        child: const Icon(Icons.add, size: 32),
       );
 }
 
@@ -299,7 +295,7 @@ class _SearchHeaderState extends State<_SearchHeader> {
         ),
     ];
     // The same space on both sides keeps the text in the middle of the bar.
-    final side = 8.0 + 48 * (trailing.length > 1 ? trailing.length : 1);
+    const side = 8.0 + 48;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Material(
@@ -374,9 +370,10 @@ class _LibraryState extends State<_Library> {
       for (final s in Section.values)
         if (inCollection.any((i) => i.sections.contains(s))) s
     ];
-    // The map needs a phone and at least one located place among the matches.
-    final canMap = (Platform.isAndroid || Platform.isIOS) &&
+    // The map needs at least one located place among the matches, and a phone.
+    final hasPlaces =
         inCollection.any((i) => (query.isEmpty || i.searchText.contains(query)) && i.places.any((p) => p.onMap));
+    final canMap = hasPlaces && (Platform.isAndroid || Platform.isIOS);
     final map = _map && canMap;
     // On the map only places count, and they narrow down by kind, not city.
     final section = map ? Section.place : (sections.contains(_section) ? _section : null);
@@ -435,41 +432,46 @@ class _LibraryState extends State<_Library> {
               ],
             ),
           ),
-        if (canMap || sections.length > 1)
-          _chips([
-            if (canMap)
-              FilterChip(
-                avatar: const Icon(Icons.map_outlined),
-                label: const Text('Map'),
-                showCheckmark: false,
-                selected: map,
-                onSelected: (_) => setState(() {
-                  _map = !map;
-                  _facet = null;
-                }),
+        if (hasPlaces || (!map && sections.length > 1))
+          Row(
+            children: [
+              Expanded(
+                child: _chips([
+                  if (!map && sections.length > 1)
+                    for (final s in sections)
+                      ChoiceChip(
+                        label: Text('${s.icon} ${s.label}'),
+                        selected: section == s,
+                        onSelected: (_) => setState(() {
+                          _section = section == s ? null : s;
+                          _facet = null;
+                        }),
+                      ),
+                ]),
               ),
-            if (!map && sections.length > 1) ...[
-              ChoiceChip(
-                label: const Text('All'),
-                selected: section == null,
-                onSelected: (_) => setState(() => _section = null),
-              ),
-              for (final s in sections)
-                ChoiceChip(
-                  label: Text('${s.icon} ${s.label}'),
-                  selected: section == s,
-                  onSelected: (_) => setState(() {
-                    _section = section == s ? null : s;
-                    _facet = null;
-                  }),
+              if (hasPlaces)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: IconButton(
+                    isSelected: map,
+                    tooltip: !canMap ? 'The map is only on phones' : (map ? 'Show list' : 'Show map'),
+                    icon: const Icon(Icons.map_outlined),
+                    selectedIcon: const Icon(Icons.grid_view),
+                    onPressed: canMap
+                        ? () => setState(() {
+                              _map = !map;
+                              _facet = null;
+                            })
+                        : null,
+                  ),
                 ),
             ],
-          ]),
+          ),
         if (facets.length > 1)
           _chips([
             for (final f in facets)
               FilterChip(
-                label: Text(map ? placeKindLabel(f) : _facetLabel(f)),
+                label: Text(map ? Place.kindLabel(f) : _facetLabel(f)),
                 selected: facet == f,
                 onSelected: (_) => setState(() => _facet = facet == f ? null : f),
               ),
@@ -499,7 +501,7 @@ class _LibraryState extends State<_Library> {
                       : LayoutBuilder(
                           builder: (context, constraints) => GridView.builder(
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                            gridDelegate: _tileGrid(context, constraints.maxWidth, titleLines: 2),
+                            gridDelegate: _tileGrid(context, constraints.maxWidth, titleLines: 2, menu: true),
                             itemCount: visible.length,
                             itemBuilder: (context, i) => _ItemCard(item: visible[i]),
                           ),
@@ -509,15 +511,10 @@ class _LibraryState extends State<_Library> {
     );
   }
 
-  String _facetLabel(String f) => switch (f) {
-        'book' => '📖 Books',
-        'film' => '🎬 Films',
-        'show' => '📺 Shows',
-        'music' => '🎵 Music',
-        'podcast' => '🎙️ Podcasts',
-        'game' => '🎮 Games',
-        _ => f,
-      };
+  String _facetLabel(String f) {
+    final kind = Work.kindInfo[f];
+    return kind == null ? f : '${kind.$1} ${kind.$2}';
+  }
 
   Widget _chips(List<Widget> chips) => SizedBox(
         height: 48,
@@ -648,6 +645,8 @@ class _Tile extends StatelessWidget {
                         if (subtitle != null)
                           Text(
                             subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                           ),
                       ],
@@ -696,7 +695,7 @@ class _CollectionCard extends StatelessWidget {
       menu: PopupMenuButton<String>(
         tooltip: 'More',
         icon: const Icon(Icons.more_vert, size: 20),
-        onSelected: (v) => v == 'edit' ? editCollection(context, collection) : _deleteCollection(context, collection),
+        onSelected: (v) => v == 'edit' ? editCollection(context, collection) : deleteCollectionWithUndo(context, collection),
         itemBuilder: (_) => const [
           PopupMenuItem(value: 'edit', child: Text('Edit')),
           PopupMenuItem(value: 'delete', child: Text('Delete')),
@@ -704,22 +703,6 @@ class _CollectionCard extends StatelessWidget {
       ),
     );
   }
-}
-
-Future<void> _deleteCollection(BuildContext context, Collection c) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Delete "${c.name}"?'),
-      content: const Text('The items in it stay in your library.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
-      ],
-    ),
-  );
-  if (ok != true || !context.mounted) return;
-  await context.read<LibraryProvider>().deleteCollection(c.id!);
 }
 
 /// One collection's items, with its own search and filters.
@@ -797,17 +780,26 @@ class _ItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icons = item.sections.map((s) => s.icon).join(' ');
-    final emoji =
-        Center(child: Text(icons.isEmpty ? '🔖' : icons.split(' ').first, style: const TextStyle(fontSize: 40)));
+    final icons = item.sections.map((s) => s.icon);
+    final emoji = Center(child: Text(icons.firstOrNull ?? '🔖', style: const TextStyle(fontSize: 40)));
     final thumbnail = item.thumbnail;
     return _Tile(
       cover: thumbnail == null ? emoji : _image(thumbnail, fallback: emoji),
       title: item.title,
       titleLines: 2,
-      // Without a picture the cover already shows the first icon.
-      subtitle: icons.isEmpty || (thumbnail == null && item.sections.length == 1) ? null : icons,
+      subtitle: item.sections.isEmpty ? null : item.sections.map((s) => s.label).join(' · '),
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemScreen(itemId: item.id!))),
+      menu: PopupMenuButton<String>(
+        tooltip: 'More',
+        icon: const Icon(Icons.more_vert, size: 20),
+        onSelected: (v) => v == 'collections'
+            ? editItemCollections(context, item)
+            : deleteWithUndo(ScaffoldMessenger.of(context), item),
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'collections', child: Text('Collections…')),
+          PopupMenuItem(value: 'delete', child: Text('Delete')),
+        ],
+      ),
     );
   }
 }

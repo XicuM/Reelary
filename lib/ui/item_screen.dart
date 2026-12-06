@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/item.dart';
 import '../providers/library_provider.dart';
 import '../services/ingest.dart';
+import 'actions.dart';
 import 'editors.dart';
 import 'sections.dart';
 import 'video_player_screen.dart';
@@ -24,11 +25,14 @@ class ItemScreen extends StatefulWidget {
 }
 
 class _ItemScreenState extends State<ItemScreen> {
-  bool _rereading = false;
+  // A save that outlasts its editor, such as finding places on the map.
+  bool _busy = false;
 
   Future<void> _edit(Future<Item?> Function() editor) async {
+    setState(() => _busy = true);
     final changed = await editor();
     if (changed != null) await saveEdit(changed);
+    if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _reread(Item item) async {
@@ -46,56 +50,26 @@ class _ItemScreenState extends State<ItemScreen> {
       ),
     );
     if (type == null) return;
-    setState(() => _rereading = true);
+    setState(() => _busy = true);
     await ingest(item.media, type: type, replacing: item);
-    if (mounted) setState(() => _rereading = false);
-  }
-
-  Future<void> _collections(Item item, List<Collection> all) async {
-    final selected = {...item.collectionIds};
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Collections'),
-          content: all.isEmpty
-              ? const Text('Create a collection from the menu on the library screen first.')
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final c in all)
-                      CheckboxListTile(
-                        value: selected.contains(c.id),
-                        title: Text('${c.emoji} ${c.name}'),
-                        onChanged: (v) => setDialogState(() => v! ? selected.add(c.id!) : selected.remove(c.id)),
-                      ),
-                  ],
-                ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            if (all.isNotEmpty) FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
-          ],
-        ),
-      ),
-    );
-    if (ok == true) await saveEdit(item.copyWith(collectionIds: selected));
+    if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _delete(Item item) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this item?'),
-        content: const Text('Its media files are deleted too.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    await deleteItem(item);
+    await deleteWithUndo(messenger, item);
+  }
+
+  void _removeSection(ScaffoldMessengerState messenger, Section section, Item item) {
+    saveEdit(switch (section) {
+      Section.recipe => item.copyWith(recipe: null),
+      Section.place => item.copyWith(places: []),
+      Section.workout => item.copyWith(workout: null),
+      Section.event => item.copyWith(events: []),
+      Section.work => item.copyWith(works: []),
+    });
+    showUndo(messenger, 'Removed ${section.heading.toLowerCase()}', onUndo: () => saveEdit(item));
   }
 
   void _share(Item item) {
@@ -125,34 +99,46 @@ class _ItemScreenState extends State<ItemScreen> {
     final theme = Theme.of(context);
     final missing = [for (final s in Section.values) if (!item.sections.contains(s)) s];
     final collections = library.collections.where((c) => item.collectionIds.contains(c.id)).toList();
+    final messenger = ScaffoldMessenger.of(context);
 
     return Scaffold(
       appBar: AppBar(
         actions: [
           IconButton(tooltip: 'Share', icon: const Icon(Icons.share_outlined), onPressed: () => _share(item)),
+          PopupMenuButton<Object>(
+            tooltip: 'More',
+            onSelected: (v) => switch (v) {
+              'edit' => _edit(() => editDetails(context, item)),
+              'reread' => _reread(item),
+              'delete' => _delete(item),
+              final Section s => _edit(() => editSection(context, s, item)),
+              _ => null,
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'edit', child: Text('Edit details')),
+              if (item.media.isNotEmpty && !_busy) const PopupMenuItem(value: 'reread', child: Text('Read again…')),
+              if (missing.isNotEmpty) const PopupMenuDivider(),
+              for (final s in missing) PopupMenuItem(value: s, child: Text('Add ${s.icon} ${s.heading.toLowerCase()}')),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'delete',
+                child: Text('Delete item', style: TextStyle(color: theme.colorScheme.error)),
+              ),
+            ],
+          ),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 48),
         children: [
-          if (_rereading) const LinearProgressIndicator(),
+          if (_busy) const LinearProgressIndicator(),
           if (item.media.isNotEmpty) _MediaStrip(item: item),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: Text(item.title, style: theme.textTheme.headlineSmall)),
-                    IconButton(
-                      tooltip: 'Edit details',
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: () => _edit(() => editDetails(context, item)),
-                    ),
-                  ],
-                ),
+                Text(item.title, style: theme.textTheme.headlineSmall),
                 if (item.creator != null || item.sourceUrl != null)
                   Row(
                     children: [
@@ -172,11 +158,11 @@ class _ItemScreenState extends State<ItemScreen> {
                   spacing: 8,
                   children: [
                     for (final c in collections)
-                      ActionChip(label: Text('${c.emoji} ${c.name}'), onPressed: () => _collections(item, library.collections)),
+                      ActionChip(label: Text('${c.emoji} ${c.name}'), onPressed: () => editItemCollections(context, item)),
                     ActionChip(
                       avatar: const Icon(Icons.add, size: 18),
                       label: Text(collections.isEmpty ? 'Add to collection' : 'Collections'),
-                      onPressed: () => _collections(item, library.collections),
+                      onPressed: () => editItemCollections(context, item),
                     ),
                   ],
                 ),
@@ -198,13 +184,7 @@ class _ItemScreenState extends State<ItemScreen> {
                           PopupMenuButton<String>(
                             onSelected: (v) => v == 'edit'
                                 ? _edit(() => editSection(context, section, item))
-                                : saveEdit(switch (section) {
-                                    Section.recipe => item.copyWith(recipe: null),
-                                    Section.place => item.copyWith(places: []),
-                                    Section.workout => item.copyWith(workout: null),
-                                    Section.event => item.copyWith(events: []),
-                                    Section.work => item.copyWith(works: []),
-                                  }),
+                                : _removeSection(messenger, section, item),
                             itemBuilder: (_) => const [
                               PopupMenuItem(value: 'edit', child: Text('Edit')),
                               PopupMenuItem(value: 'remove', child: Text('Remove section')),
@@ -220,28 +200,6 @@ class _ItemScreenState extends State<ItemScreen> {
                   ),
                 ),
               ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                if (missing.isNotEmpty)
-                  PopupMenuButton<Section>(
-                    onSelected: (s) => _edit(() => editSection(context, s, item)),
-                    itemBuilder: (_) => [
-                      for (final s in missing) PopupMenuItem(value: s, child: Text('${s.icon} ${s.heading}')),
-                    ],
-                    child: const Chip(avatar: Icon(Icons.add, size: 18), label: Text('Add section')),
-                  ),
-                if (item.media.isNotEmpty)
-                  ActionChip(
-                    avatar: const Icon(Icons.auto_awesome, size: 18),
-                    label: const Text('Read again'),
-                    onPressed: _rereading ? null : () => _reread(item),
-                  ),
-              ],
-            ),
-          ),
           if (item.note != null)
             Card(
               margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -264,18 +222,6 @@ class _ItemScreenState extends State<ItemScreen> {
                 ],
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-                onPressed: () => _delete(item),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Delete item'),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -294,6 +240,7 @@ class _MediaStrip extends StatefulWidget {
 
 class _MediaStripState extends State<_MediaStrip> {
   late final _pages = PageController(viewportFraction: widget.item.media.length > 1 ? 0.85 : 1);
+  int _page = 0;
 
   @override
   void dispose() {
@@ -301,36 +248,82 @@ class _MediaStripState extends State<_MediaStrip> {
     super.dispose();
   }
 
+  void _open(BuildContext context, String path) {
+    if (_imageExtensions.contains(p.extension(path).toLowerCase())) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            backgroundColor: Colors.black,
+            appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+            body: Center(child: InteractiveViewer(child: Image.file(File(path), fit: BoxFit.contain))),
+          ),
+        ),
+      );
+    } else if (Platform.isAndroid || Platform.isIOS) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => VideoPlayerScreen(videoPath: path, title: widget.item.title)),
+      );
+    } else {
+      launchUrl(Uri.file(path));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final item = widget.item;
     return SizedBox(
-      height: 280,
-      child: PageView(
-        controller: _pages,
+      height: 320,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
         children: [
-          for (final (i, path) in item.media.indexed)
+          PageView(
+            controller: _pages,
+            onPageChanged: (i) => setState(() => _page = i),
+            children: [
+              for (final (i, path) in item.media.indexed)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: item.media.length > 1 ? 4 : 0),
+                  child: ColoredBox(
+                    color: Colors.black,
+                    child: InkWell(
+                      onTap: () => _open(context, path),
+                      child: _imageExtensions.contains(p.extension(path).toLowerCase())
+                          ? Image.file(File(path), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox())
+                          : Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (i == 0 && item.thumbnail != null)
+                                  Image.file(File(item.thumbnail!),
+                                      fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox()),
+                                const Center(child: Icon(Icons.play_circle_fill, size: 64, color: Colors.white)),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (item.media.length > 1)
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: item.media.length > 1 ? 4 : 0),
-              child: _imageExtensions.contains(p.extension(path).toLowerCase())
-                  ? Image.file(File(path), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
-                  : InkWell(
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => VideoPlayerScreen(videoPath: path, title: item.title)),
-                      ),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (i == 0 && item.thumbnail != null)
-                            Image.file(File(item.thumbnail!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
-                          else
-                            ColoredBox(color: theme.colorScheme.surfaceContainerHighest),
-                          const Center(child: Icon(Icons.play_circle_fill, size: 64, color: Colors.white)),
-                        ],
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < item.media.length; i++)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i == _page ? theme.colorScheme.primary : Colors.white54,
                       ),
                     ),
+                ],
+              ),
             ),
         ],
       ),

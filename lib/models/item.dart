@@ -90,6 +90,7 @@ class Variation {
 class Recipe {
   /// Meal type: Breakfast, Mains, Sides, Desserts, Drinks or Snacks.
   final String category;
+  static const categories = ['Breakfast', 'Mains', 'Sides', 'Desserts', 'Drinks', 'Snacks'];
   final String servings;
   final List<String> equipment;
   final List<Variation> variations;
@@ -125,6 +126,12 @@ class Place {
 
   /// Eat & drink, Sights, Outdoors or Activities.
   final String kind;
+
+  /// Each [kind] with its emoji.
+  static const kindIcons = {'Eat & drink': '🍽️', 'Sights': '🏛️', 'Outdoors': '🌳', 'Activities': '🎟️'};
+
+  /// [kind] as chips and lists show it.
+  static String kindLabel(String kind) => kindIcons.containsKey(kind) ? '${kindIcons[kind]} $kind' : kind;
 
   /// What to order or do there.
   final String tip;
@@ -196,6 +203,7 @@ class Exercise {
 class Workout {
   /// What it trains: Full body, Legs, Core, Cardio, Mobility…
   final String focus;
+  static const focuses = ['Full body', 'Upper body', 'Legs', 'Core', 'Cardio', 'Mobility'];
   final List<String> equipment;
   final List<Exercise> exercises;
   final List<int> completed;
@@ -264,7 +272,16 @@ String _date(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toSt
 
 /// A book, film, show, album, podcast or game.
 class Work {
-  static const kinds = ['book', 'film', 'show', 'music', 'podcast', 'game'];
+  /// Each kind with its emoji and its plural name.
+  static const kindInfo = {
+    'book': ('📖', 'Books'),
+    'film': ('🎬', 'Films'),
+    'show': ('📺', 'Shows'),
+    'music': ('🎵', 'Music'),
+    'podcast': ('🎙️', 'Podcasts'),
+    'game': ('🎮', 'Games'),
+  };
+  static final kinds = kindInfo.keys.toList();
 
   final String kind, name, creator, year, why;
   final bool done;

@@ -83,14 +83,15 @@ class _AddSheetState extends State<_AddSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
+    final canSave = _files.isNotEmpty || MediaService.urlPattern.hasMatch(_link.text);
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            widget.collection == null ? 'Add to Reelary' : 'Add to ${widget.collection!.emoji} ${widget.collection!.name}',
+            widget.collection == null ? 'Save to Reelary' : 'Save to ${widget.collection!.emoji} ${widget.collection!.name}',
             style: theme.textTheme.headlineSmall,
           ),
           const SizedBox(height: 16),
@@ -114,27 +115,23 @@ class _AddSheetState extends State<_AddSheet> {
               onSubmitted: (_) => _saveLink(),
             ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Text('Look for', style: theme.textTheme.bodyMedium),
-              MenuAnchor(
-                menuChildren: [
-                  for (final type in ContentType.values)
-                    MenuItemButton(
-                      leadingIcon: Text(type.icon),
-                      trailingIcon: _type == type ? const Icon(Icons.check, size: 18) : null,
-                      onPressed: () => setState(() => _type = type),
-                      child: Text(type == ContentType.auto ? 'Anything' : type.label),
+          Text('Look for', style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 4),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final type in ContentType.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text('${type.icon} ${type == ContentType.auto ? 'Anything' : type.label}'),
+                      selected: _type == type,
+                      onSelected: (_) => setState(() => _type = type),
                     ),
-                ],
-                builder: (_, menu, __) => TextButton.icon(
-                  onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-                  iconAlignment: IconAlignment.end,
-                  icon: const Icon(Icons.arrow_drop_down),
-                  label: Text('${_type.icon} ${_type == ContentType.auto ? 'Anything' : _type.label}'),
-                ),
-              ),
-            ],
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           Row(
@@ -160,7 +157,7 @@ class _AddSheetState extends State<_AddSheet> {
                   ),
                 ),
               const Spacer(),
-              FilledButton(onPressed: _saveLink, child: const Text('Save')),
+              FilledButton(onPressed: canSave ? _saveLink : null, child: const Text('Save')),
             ],
           ),
         ],

@@ -34,6 +34,7 @@ Future<bool> ingest(List<String> inputs,
   final result = _queue.then((_) async {
     _waiting--;
     final bg = BackgroundProcessingService();
+    var failed = false;
     try {
       await bg.startService();
       final saved = await importItem(inputs, type: type, replacing: replacing, collectionIds: collectionIds);
@@ -43,11 +44,18 @@ Future<bool> ingest(List<String> inputs,
       if (_waiting == 0) await Future.delayed(const Duration(seconds: 2));
       return true;
     } catch (e) {
-      bg.updateNotification(title: 'Could not save', content: e.toString().replaceFirst('Exception: ', ''));
+      failed = true;
+      final reason = e.toString().replaceFirst('Exception: ', '');
+      bg.updateNotification(title: 'Could not save', content: reason);
+      // The notification goes with the service; the app keeps the error until dismissed.
+      bg.showError('Could not save', reason,
+          retry: e is AlreadySaved
+              ? null
+              : () => ingest(inputs, type: type, replacing: replacing, collectionIds: collectionIds));
       await Future.delayed(const Duration(seconds: 4));
       return false;
     } finally {
-      await bg.stopService();
+      await bg.stopService(keepOverlay: failed);
     }
   });
   // A failed save must not stop the ones queued after it.
@@ -187,11 +195,16 @@ Future<Item> saveEdit(Item item) async {
   return saved;
 }
 
-/// Deletes [item] and its files.
+/// Deletes [item] from the library. Its files stay until [deleteFiles], so
+/// the delete can be undone with [saveEdit].
 Future<void> deleteItem(Item item) async {
   if (item.id != null) await Db.instance.deleteItem(item.id!);
+  _changes.add(null);
+}
+
+/// Deletes the files of a deleted [item].
+Future<void> deleteFiles(Item item) async {
   for (final path in _files(item)) {
     if (await File(path).exists()) await File(path).delete();
   }
-  _changes.add(null);
 }

@@ -116,7 +116,7 @@ class _PlacesBody extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_join([place.kind, place.city, place.country]).isNotEmpty)
-                  Text(_join([place.kind, place.city, place.country]), style: theme.textTheme.bodySmall),
+                  Text(_join([Place.kindLabel(place.kind), place.city, place.country]), style: theme.textTheme.bodySmall),
                 if (place.tip.isNotEmpty) Text('👉 ${place.tip}'),
               ],
             ),
@@ -236,8 +236,6 @@ class _WorksBody extends StatelessWidget {
   final ValueChanged<Item> onChange;
   const _WorksBody({required this.item, required this.onChange});
 
-  static const _icons = {'book': '📖', 'film': '🎬', 'show': '📺', 'music': '🎵', 'podcast': '🎙️', 'game': '🎮'};
-
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -249,7 +247,7 @@ class _WorksBody extends StatelessWidget {
             value: item.works[i].done,
             onChanged: (done) =>
                 onChange(item.copyWith(works: [...item.works]..[i] = item.works[i].copyWith(done: done ?? false))),
-            title: Text('${_icons[item.works[i].kind]} ${item.works[i].name}'),
+            title: Text('${Work.kindInfo[item.works[i].kind]?.$1} ${item.works[i].name}'),
             subtitle: Text(_join([item.works[i].creator, item.works[i].year, item.works[i].why])),
             secondary: IconButton(
               tooltip: 'Search',
