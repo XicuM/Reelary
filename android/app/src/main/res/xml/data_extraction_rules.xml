@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+. Google Drive caps an app's backup at 25 MB and skips it entirely above that,
+     so downloaded videos and thumbnails stay out. The API keys stay out too: their
+     encryption key never leaves the phone, so a restored copy could not be read. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="reelary_downloads/" />
+        <exclude domain="file" path="thumbnails/" />
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    </device-transfer>
+</data-extraction-rules>
