@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:video_thumbnail/video_thumbnail.dart';
+import 'package:fc_native_video_thumbnail/fc_native_video_thumbnail.dart';
+import 'package:fc_native_video_thumbnail/fc_native_video_thumbnail_platform_interface.dart';
 import 'package:path/path.dart' as path;
 
 class VideoService {
@@ -29,16 +30,16 @@ class VideoService {
     // Prefer native plugin (mobile), fallback to ffmpeg for desktop/web
     try {
       if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
-        final thumbnail = await VideoThumbnail.thumbnailFile(
-          video: videoPath,
-          thumbnailPath: thumbnailPath,
-          imageFormat: ImageFormat.JPEG,
-          maxWidth: 800,
+        final made = await FcNativeVideoThumbnail().saveThumbnailToFile(
+          srcFile: videoPath,
+          destFile: thumbnailPath,
+          width: 800,
+          height: 800,
           quality: 85,
-          timeMs: 1000,
+          at: FcVideoThumbnailTime(1000, FcVideoThumbnailTimeUnit.milliseconds),
         );
-        if (thumbnail != null) {
-          return thumbnail;
+        if (made) {
+          return thumbnailPath;
         }
       } else if (Platform.isWindows || Platform.isLinux) {
         try {
