@@ -3,9 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/recipe.dart';
-import '../models/place.dart';
-import '../models/location.dart';
+import '../models/item.dart';
 import 'settings_service.dart';
 
 class GeminiService {
@@ -25,6 +23,7 @@ class GeminiService {
     return GenerativeModel(
       model: 'gemini-3.5-flash-lite',
       apiKey: apiKey,
+      generationConfig: GenerationConfig(responseMimeType: 'application/json'),
     );
   }
 
@@ -130,355 +129,111 @@ class GeminiService {
     }
   }
 
-  /// True when the post is a place to visit. A cooking video is a recipe even
-  /// if it was filmed in a restaurant.
-  Future<bool> isPlaceContent(List<String> mediaPaths) async {
-    if (mediaPaths.isEmpty) return false;
+  /// Reads a post's media and caption into an item without media or id.
+  /// [type] other than auto fills only that section.
+  Future<Item> extract({required List<String> mediaPaths, String? caption, ContentType type = ContentType.auto}) {
     return _retryWithBackoff(() async {
-      final model = await _getModel();
-      final parts = <Part>[
-        TextPart('''
-Decide whether this post should be saved as a recipe or as a place.
-Reply with JSON only: {"type":"recipe"} or {"type":"place"}.
-
-Choose recipe when the post shows cooking, ingredients, or how to make a dish.
-Choose place when the post is about somewhere to go: a restaurant, shop, landmark, or trip.
-A recipe filmed inside a restaurant is a recipe.
-'''),
-      ];
-      for (final path in mediaPaths.take(2)) {
-        final file = File(path);
-        if (!await file.exists()) continue;
-        parts.add(DataPart(_getMimeType(path), await file.readAsBytes()));
-      }
-
-      final response = await model.generateContent([Content.multi(parts)]);
-      final raw = response.text?.trim().toLowerCase() ?? '';
-      var text = raw;
-      if (text.startsWith('```json')) {
-        text = text.substring(7);
-      } else if (text.startsWith('```')) {
-        text = text.substring(3);
-      }
-      if (text.endsWith('```')) {
-        text = text.substring(0, text.length - 3);
-      }
-      text = text.trim();
-      try {
-        final decoded = jsonDecode(text);
-        if (decoded is Map && decoded['type'] is String) {
-          return (decoded['type'] as String).toLowerCase() == 'place';
-        }
-      } catch (_) {}
-      return text.contains('place') && !text.contains('recipe');
-    });
-  }
-
-  Future<Recipe> generateRecipe({
-    required List<String> mediaPaths, // Changed from videoPath to mediaPaths
-    required String authorComment,
-    required String videoUrl,
-  }) async {
-    return _retryWithBackoff(() async {
-      final model = await _getModel();
-      
-      final List<Part> parts = [];
-      parts.add(TextPart('''
-      Extract a recipe from these videos/images and the author's comment.
-      
-      Author's Comment:
-      $authorComment
-
-      Please provide the output in the following JSON format:
-      {
-        "title": "Recipe Title",
-        "variations": [
-           {
-              "name": "Original (or Variation Name)",
-              "ingredients": [
-                {
-                  "name": "Ingredient Name (just the ingredient, without quantity)",
-                  "quantity": "Quantity as a number or fraction (e.g. 2, 1/2, 0.5, 100)",
-                  "unit": "Unit of measurement (e.g. cup, cups, g, grams, ml, tbsp, tsp, oz, lb, kg, or empty string if none)"
-                }
-              ],
-              "steps": [
-                "Step 1 description",
-                "Step 2 description"
-              ]
-           }
-        ]
-      }
-      
-      Important instructions for ingredients:
-      - Separate the quantity from the ingredient name
-      - Keep quantities as numbers/fractions in the quantity field (e.g., "2", "1/2", "0.5")
-      - Put measurement units in the unit field (e.g., "cups", "tbsp", "g")
-      - If no specific quantity, use "to taste" or "as needed" in quantity field
-      - Examples:
-        * "2 cups flour" -> {"name": "flour", "quantity": "2", "unit": "cups"}
-        * "1/2 tsp salt" -> {"name": "salt", "quantity": "1/2", "unit": "tsp"}
-        * "100g butter" -> {"name": "butter", "quantity": "100", "unit": "g"}
-        * "Salt to taste" -> {"name": "salt", "quantity": "to taste", "unit": ""}
-      
-      Important instructions for variations:
-      - This input likely contains a carousel of images/videos. Each one might represent a DIFFERENT variation or flavor of a recipe.
-      - Please analyze ALL provided media files.
-      - If the media shows multiple versions of the recipe (e.g. "3 ways to make oats", "Strawberry vs Chocolate flavor"), catch them as separate items in "variations".
-      - If there is only one recipe shown across all media, create a single item in "variations" named "Original".
-      - Each variation has its own list of ingredients.
-      - Each variation has its own steps. Steps must name that variation's ingredients where they are used (e.g. "Add the strawberries"), so each variation's steps can be followed on their own.
-      - Variations that use the same method may have similar steps, but each must mention its own ingredients.
-      
-      If the video or comment does not contain a recipe, return a JSON with empty fields but do not error out.
-      '''));
-
-      // Add all media files to the request
+      final parts = <Part>[TextPart(extractionPrompt(caption: caption, type: type, today: DateTime.now()))];
       for (final path in mediaPaths) {
         final file = File(path);
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          final mimeType = _getMimeType(path);
-          parts.add(DataPart(mimeType, bytes));
-        }
+        if (await file.exists()) parts.add(DataPart(_getMimeType(path), await file.readAsBytes()));
       }
-
-      final content = [Content.multi(parts)];
-
-      final response = await model.generateContent(content);
-
-      if (response.text == null) {
-        throw Exception('Failed to generate recipe from Gemini');
-      }
-
-      // Strip markdown code blocks if present (```json ... ```)
-      String responseText = response.text!.trim();
-      if (responseText.startsWith('```json')) {
-        responseText = responseText.substring(7); // Remove ```json
-      } else if (responseText.startsWith('```')) {
-        responseText = responseText.substring(3); // Remove ```
-      }
-      if (responseText.endsWith('```')) {
-        responseText = responseText.substring(
-            0, responseText.length - 3); // Remove trailing ```
-      }
-      responseText = responseText.trim();
-
-      final jsonResponse = jsonDecode(responseText);
-
-      List<String> steps = [];
-      if (jsonResponse['steps'] != null) {
-        steps = List<String>.from(jsonResponse['steps']);
-      }
-
-      List<RecipeVariation> variations = [];
-      if (jsonResponse['variations'] != null) {
-        variations = List<RecipeVariation>.from(
-          jsonResponse['variations'].map((x) => RecipeVariation.fromMap({'steps': steps, ...x})),
-        );
-      } 
-      // Fallback for backward compatibility or hallucination
-      else if (jsonResponse['ingredients'] != null) {
-         final ingredients = List<Ingredient>.from(
-          jsonResponse['ingredients'].map((x) => Ingredient.fromMap(x)),
-        );
-        variations.add(RecipeVariation(name: 'Original', ingredients: ingredients, steps: steps));
-      }
-
-      return Recipe(
-        title: jsonResponse['title'] ?? 'Unknown Recipe',
-        videoUrl: videoUrl,
-        variations: variations,
-        authorComment: authorComment,
-        dateCreated: DateTime.now(),
-        // screenshotPath will be handled separately
-      );
+      final response = await (await _getModel()).generateContent([Content.multi(parts)]);
+      final text = response.text;
+      if (text == null) throw Exception('Gemini returned nothing.');
+      return parseExtraction(jsonDecode(text) as Map<String, dynamic>, type);
     });
   }
+}
 
-  Future<Map<String, dynamic>> extractPlaces({
-    required String videoPath,
-    required String videoUrl,
-  }) async {
-    return _retryWithBackoff(() async {
-      final model = await _getModel();
-      
-      final videoFile = File(videoPath);
-      final videoBytes = await videoFile.readAsBytes();
+const _keys = {
+  Section.recipe: 'recipe',
+  Section.place: 'places',
+  Section.workout: 'workout',
+  Section.event: 'events',
+  Section.work: 'works',
+};
 
-      final prompt = '''
-      Analyze this video and extract information about places/locations shown or mentioned.
-      This could be restaurants, cafes, bars, tourist attractions, travel destinations, or any points of interest.
-      
-      Please provide the output in the following JSON format:
-      {
-        "title": "Descriptive title for this place entry (e.g., 'Restaurants in Paris', 'Tokyo Food Tour', 'Beach in Bali')",
-        "description": "A brief description of what's shown in the video (2-3 sentences)",
-        "category": "One of: Restaurant, Travel Spot, Activities, Nature",
-        "locations": [
-          {
-            "name": "Place Name",
-            "address": "Full address if visible or mentioned (or null if not available)",
-            "latitude": null or number if coordinates can be determined,
-            "longitude": null or number if coordinates can be determined
-          }
-        ]
-      }
-      
-      Category Guidelines:
-      - "Restaurant" for food establishments (restaurants, cafes, bars, bakeries, street food)
-      - "Travel Spot" for travel destinations, cities, countries, famous landmarks, hotels
-      - "Activities" for entertainment, sports, museums, theme parks, shopping, cultural events
-      - "Nature" for natural locations (beaches, mountains, parks, forests, wildlife areas)
-      
-      Important instructions:
-      - Extract ALL distinct locations shown or mentioned in the video
-      - If multiple locations are shown (like a food tour), include all of them
-      - Try to extract specific place names (restaurant names, attraction names, etc.)
-      - If you see text, signs, or overlays showing addresses or location names, extract them
-      - If you can identify the place (e.g. "Eiffel Tower"), you can provide its known coordinates.
-      - If no specific address is visible, leave it as null
-      - The title should summarize what all the locations are about
-      - If the video shows a route or tour, mention that in the title
-      - If a generic region or city is mentioned (e.g., 'The Alps', 'London', 'Tuscany') alongside specific spots within that region, do NOT include the generic region as a separate item in the 'locations' list. Only list the specific spots.
-      - However, if ONLY the generic region is mentioned and no specific spots are identified, then it is okay to list the generic region.
-      
-      If the video does not contain any identifiable places, return a JSON with a generic title like "Location" and an empty description, but at least one location with just a name.
-      ''';
+String extractionPrompt({String? caption, required ContentType type, required DateTime today}) {
+  final section = type.section;
+  final kinds = type.workKinds;
+  final focus = section == null
+      ? ''
+      : '\nThe user saved this as a ${type.label}. Fill only "${_keys[section]}"'
+          '${kinds == null ? '' : ' with kind ${kinds.join(' or ')}'}, plus title, summary, creator and transcript. '
+          'Leave every other section empty.\n';
+  final captionText = caption == null || caption.trim().isEmpty ? '(none)' : caption.trim();
+  return '''
+You turn a saved social media post (its media and caption) into structured notes.
+Reply with JSON in this shape. Leave a section null or [] unless the post clearly contains it.
+{
+  "title": "short title",
+  "summary": "1-2 sentences on what the post is about",
+  "creator": "@handle if shown, else null",
+  "transcript": "the words spoken and the text shown on screen, in the original language",
+  "recipe": {"category": "Breakfast | Mains | Sides | Desserts | Drinks | Snacks", "servings": "4 or empty", "equipment": ["oven"],
+             "variations": [{"name": "Original", "ingredients": [{"name": "flour", "quantity": "2", "unit": "cups"}], "steps": ["..."]}]},
+  "places": [{"name": "", "address": "", "city": "", "country": "", "kind": "Eat & drink | Sights | Outdoors | Activities",
+              "tip": "what to order or do there", "latitude": null, "longitude": null}],
+  "workout": {"focus": "Full body | Upper body | Legs | Core | Cardio | Mobility", "equipment": ["dumbbells"],
+              "exercises": [{"name": "", "sets": "3", "reps": "12", "duration": "", "rest": "60 s", "notes": ""}]},
+  "events": [{"name": "", "start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "time": "", "place": "", "link": "", "price": ""}],
+  "works": [{"kind": "book | film | show | music | podcast | game", "name": "", "creator": "", "year": "", "why": "why it is recommended"}]
+}
+Rules:
+- recipe only when the post teaches how to make something: its ingredients and steps are shown or said. A dish eaten or shown at a restaurant is not a recipe; put it in that place's "tip".
+- Several versions of a recipe ("3 ways to make oats") are separate variations; otherwise one variation named "Original". Each variation has its own ingredients and its own steps, and the steps name the ingredients they use.
+- Ingredient quantity is a number or fraction ("2", "1/2") or "to taste"; the unit goes in "unit" ("g", "tbsp") or is "".
+- places only for specific places the post recommends or visits. Do not list a region or city on its own when spots inside it are named. Give coordinates only for well-known places.
+- workout only when exercises are shown or listed.
+- events only for something happening at a set time: a festival, pop-up, concert, market or limited menu. Fill dates only when the post states them; today is ${today.toIso8601String().substring(0, 10)}, and a date without a year is its next occurrence.
+- works only for books, films, shows, music, podcasts or games the post recommends or reviews.
+- Never guess. A missing value is better than an invented one.
+$focus
+Caption:
+$captionText
+''';
+}
 
-      final mimeType = _getMimeType(videoPath);
-
-      final content = [
-        Content.multi([
-          TextPart(prompt),
-          DataPart(mimeType, videoBytes),
-        ])
-      ];
-
-      final response = await model.generateContent(content);
-
-      if (response.text == null) {
-        throw Exception('Failed to extract places from Gemini');
-      }
-
-      // Strip markdown code blocks if present
-      String responseText = response.text!.trim();
-      if (responseText.startsWith('```json')) {
-        responseText = responseText.substring(7);
-      } else if (responseText.startsWith('```')) {
-        responseText = responseText.substring(3);
-      }
-      if (responseText.endsWith('```')) {
-        responseText = responseText.substring(0, responseText.length - 3);
-      }
-      responseText = responseText.trim();
-
-      final jsonResponse = jsonDecode(responseText);
-
-      List<Location> locations = [];
-      if (jsonResponse['locations'] != null) {
-        locations = List<Location>.from(
-          jsonResponse['locations'].map((x) => Location.fromMap(x)),
-        );
-      }
-
-      // Ensure at least one location exists
-      if (locations.isEmpty) {
-        locations = [
-          Location(
-            name: 'Location',
-            address: null,
-            latitude: null,
-            longitude: null,
-          )
-        ];
-      }
-
-      final category = jsonResponse['category'] as String?;
-      final suggestedTag = _mapCategoryToTag(category);
-
-      final place = Place(
-        title: jsonResponse['title'] ?? 'Place',
-        videoUrl: videoUrl,
-        locations: locations,
-        description: jsonResponse['description'] ?? '',
-        dateCreated: DateTime.now(),
-        tagIds: [],
-        // screenshotPath and videoPath will be handled separately
-      );
-
-      return {
-        'place': place,
-        'suggestedTag': suggestedTag,
-      };
-    });
+/// Turns Gemini's JSON into an item, dropping sections that are incomplete
+/// or outside [type]. Throws when [type] asks for a section that is missing.
+Item parseExtraction(Map<String, dynamic> json, ContentType type) {
+  List<Map<String, dynamic>> maps(Object? v) =>
+      v is List ? v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
+  String? text(Object? v) {
+    final s = v?.toString().trim() ?? '';
+    return s.isEmpty || s == 'null' ? null : s;
   }
 
-  String _mapCategoryToTag(String? category) {
-    if (category == null) return 'Travel Spot';
-    
-    final normalized = category.toLowerCase().trim();
-    if (normalized.contains('restaurant') || normalized.contains('food') || 
-        normalized.contains('cafe') || normalized.contains('bar')) {
-      return 'Restaurant';
-    } else if (normalized.contains('nature') || normalized.contains('beach') || 
-               normalized.contains('mountain') || normalized.contains('park')) {
-      return 'Nature';
-    } else if (normalized.contains('activit') || normalized.contains('entertainment') || 
-               normalized.contains('museum') || normalized.contains('sport')) {
-      return 'Activities';
-    } else {
-      return 'Travel Spot';
-    }
+  var recipe = Recipe.fromMap(json['recipe']);
+  if (recipe != null && !recipe.variations.any((v) => v.ingredients.isNotEmpty && v.steps.isNotEmpty)) {
+    recipe = null;
   }
-
-  Future<String> regeneratePlaceDescription({
-    required List<String> mediaPaths,
-    required String? videoPath,
-    required String currentTitle,
-    required String currentDescription,
-  }) async {
-    return _retryWithBackoff(() async {
-      final model = await _getModel();
-      
-      final prompt = '''
-      Analyze the provided media and write a brief, engaging description for this place.
-      Current Title: $currentTitle
-      ${currentDescription.isNotEmpty ? "Current Description: $currentDescription\n" : ""}
-      
-      Please provide a brief description (2-3 sentences) of what's shown or mentioned.
-      Focus on the atmosphere, key features, or why someone might want to visit.
-      Do NOT include markdown formatting or JSON, just return the plain text description.
-      ''';
-
-      final List<Part> parts = [TextPart(prompt)];
-
-      if (videoPath != null && videoPath.isNotEmpty) {
-        final file = File(videoPath);
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          final mimeType = _getMimeType(videoPath);
-          parts.add(DataPart(mimeType, bytes));
-        }
-      }
-
-      for (final path in mediaPaths) {
-        final file = File(path);
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          final mimeType = _getMimeType(path);
-          parts.add(DataPart(mimeType, bytes));
-        }
-      }
-
-      final content = [Content.multi(parts)];
-      final response = await model.generateContent(content);
-
-      if (response.text == null) {
-        throw Exception('Failed to regenerate description');
-      }
-
-      return response.text!.trim();
-    });
+  final kinds = type.workKinds;
+  final keep = type.section;
+  bool wanted(Section s) => keep == null || keep == s;
+  final item = Item(
+    title: text(json['title']) ?? 'Saved post',
+    summary: text(json['summary']) ?? '',
+    creator: text(json['creator']),
+    transcript: text(json['transcript']),
+    createdAt: DateTime.now(),
+    recipe: wanted(Section.recipe) ? recipe : null,
+    places: wanted(Section.place)
+        ? [for (final m in maps(json['places'])) Place.fromMap(m)].where((p) => p.name.isNotEmpty).toList()
+        : [],
+    workout: wanted(Section.workout) ? Workout.fromMap(json['workout']) : null,
+    events: wanted(Section.event)
+        ? [for (final m in maps(json['events'])) Event.fromMap(m)].where((e) => e.name.isNotEmpty).toList()
+        : [],
+    works: wanted(Section.work)
+        ? [for (final m in maps(json['works'])) Work.fromMap(m)]
+            .where((w) => w.name.isNotEmpty && (kinds == null || kinds.contains(w.kind)))
+            .toList()
+        : [],
+  );
+  if (keep != null && !item.sections.contains(keep)) {
+    throw Exception('No ${type.label.toLowerCase()} found in this post.');
   }
+  return item;
 }

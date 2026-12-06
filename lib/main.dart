@@ -2,8 +2,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'providers/recipe_provider.dart';
-import 'providers/place_provider.dart';
+import 'providers/library_provider.dart';
 import 'ui/library_screen.dart';
 import 'services/background_processing_service.dart';
 import 'ui/processing_overlay.dart';
@@ -40,11 +39,8 @@ class MyApp extends StatelessWidget {
       lightColorScheme = lightDynamic ?? _defaultLightColorScheme;
       darkColorScheme = darkDynamic ?? _defaultDarkColorScheme;
 
-      return MultiProvider(
-        providers: [
-          ChangeNotifierProvider(create: (_) => RecipeProvider()),
-          ChangeNotifierProvider(create: (_) => PlaceProvider()),
-        ],
+      return ChangeNotifierProvider(
+        create: (_) => LibraryProvider(),
         child: MaterialApp(
           title: 'Reelary',
           builder: (context, child) {

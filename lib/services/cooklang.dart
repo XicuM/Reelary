@@ -1,4 +1,4 @@
-import '../models/recipe.dart';
+import '../models/item.dart';
 
 class CooklangDocument {
   final Map<String, String> meta;

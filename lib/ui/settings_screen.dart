@@ -1,8 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import '../data/database_helper.dart';
+import '../data/db.dart';
 import '../services/cooklang_files.dart';
-import '../services/database_service.dart';
 import '../services/settings_service.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -84,20 +83,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _exportDatabase(BuildContext context) async {
-    await DatabaseService.exportDatabase(context);
-  }
-
-  Future<void> _importDatabase(BuildContext context) async {
-    await DatabaseService.importDatabase(context);
-  }
-
   Future<void> _exportCooklang() async {
     try {
       final dir = await FilePicker.platform.getDirectoryPath();
       if (dir == null) return;
-      final recipes = await DatabaseHelper.instance.readAllRecipes();
-      final count = await exportRecipesToDirectory(dir, recipes);
+      final count = await exportRecipesToDirectory(dir, await Db.instance.readItems());
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Exported $count recipes as Cooklang files.'), backgroundColor: Colors.green),
@@ -304,32 +294,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       color: colorScheme.onSurface,
                                       fontWeight: FontWeight.bold,
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'Backup your database to a file or restore it from a backup. This is useful for transferring data between devices.',
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => _exportDatabase(context),
-                                    icon: const Icon(Icons.upload_file),
-                                    label: const Text('Export'),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => _importDatabase(context),
-                                    icon: const Icon(Icons.download_for_offline),
-                                    label: const Text('Import'),
                                   ),
                                 ),
                               ],

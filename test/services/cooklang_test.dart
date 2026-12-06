@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:reelary/models/recipe.dart';
+import 'package:reelary/models/item.dart';
 import 'package:reelary/services/cooklang.dart';
 
 const example = '''

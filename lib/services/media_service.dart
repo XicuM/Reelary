@@ -42,30 +42,31 @@ class MediaService {
       dotenv.env['RAPIDAPI_HOST'] ?? 'instagram-looter2.p.rapidapi.com';
   String get _endpoint => dotenv.env['INSTAGRAM_POST_INFO_ENDPOINT'] ?? '/post';
 
-  /// Downloads all media of an Instagram or TikTok post and returns local paths.
-  Future<List<String>> downloadPost(String postUrl) async {
+  /// Downloads all media of an Instagram or TikTok post. Returns the local
+  /// paths and the post's caption, when the API gives one.
+  Future<({List<String> media, String? caption})> downloadPost(String postUrl) async {
     try {
       debugPrint('Fetching post info: $postUrl');
 
       // Step 1: Get media URLs
-      final List<String> mediaUrls;
+      final ({List<String> urls, String? caption}) info;
       if (postUrl.toLowerCase().contains('tiktok.com')) {
-        mediaUrls = await _getTikTokMediaUrls(postUrl);
+        info = await _getTikTokMediaUrls(postUrl);
       } else if (postUrl.toLowerCase().contains('instagram.com')) {
-        mediaUrls = await _getMediaUrlsFromApi(postUrl);
+        info = await _getMediaUrlsFromApi(postUrl);
       } else {
         throw Exception(invalidUrlMessage);
       }
 
       // Step 2: Download the files
       final List<String> downloadedPaths = [];
-      for (var i = 0; i < mediaUrls.length; i++) {
-        final path = await _downloadFile(mediaUrls[i], i);
+      for (var i = 0; i < info.urls.length; i++) {
+        final path = await _downloadFile(info.urls[i], i);
         downloadedPaths.add(path);
       }
 
       debugPrint('Downloaded ${downloadedPaths.length} files successfully.');
-      return downloadedPaths;
+      return (media: downloadedPaths, caption: info.caption);
     } catch (e) {
       debugPrint('Error downloading post: $e');
       rethrow;
@@ -74,7 +75,7 @@ class MediaService {
 
   /// Fetches media URLs from the free tikwm.com API (no key required).
   /// Returns the HD video for video posts, or all images for photo slideshows.
-  Future<List<String>> _getTikTokMediaUrls(String tiktokUrl) async {
+  Future<({List<String> urls, String? caption})> _getTikTokMediaUrls(String tiktokUrl) async {
     final uri = Uri.parse('https://www.tikwm.com/api/')
         .replace(queryParameters: {'url': tiktokUrl, 'hd': '1'});
     final response = await _client.get(uri).timeout(_timeout);
@@ -89,20 +90,21 @@ class MediaService {
       throw Exception('TikTok API error: ${body['msg'] ?? response.body}');
     }
     final data = body['data'] as Map<String, dynamic>;
+    final caption = data['title'] as String?;
 
     if (data['images'] is List && (data['images'] as List).isNotEmpty) {
-      return (data['images'] as List).whereType<String>().toList();
+      return (urls: (data['images'] as List).whereType<String>().toList(), caption: caption);
     }
     for (final key in ['hdplay', 'play']) {
       if (data[key] is String && (data[key] as String).isNotEmpty) {
-        return [data[key] as String];
+        return (urls: [data[key] as String], caption: caption);
       }
     }
     throw Exception('No media URLs found in TikTok API response.');
   }
 
   /// Fetches media URLs from RapidAPI Instagram Downloader
-  Future<List<String>> _getMediaUrlsFromApi(String instagramUrl) async {
+  Future<({List<String> urls, String? caption})> _getMediaUrlsFromApi(String instagramUrl) async {
     final rapidApiKey = await _getRapidApiKey();
     
     if (rapidApiKey.isEmpty) {
@@ -235,30 +237,30 @@ class MediaService {
 
       final mediaUrls = uniqueUrls.toList();
       debugPrint('Found ${mediaUrls.length} media URLs in total.');
-      return mediaUrls;
+      final captionEdges = data['edge_media_to_caption']?['edges'];
+      final caption = data['caption'] is String
+          ? data['caption'] as String
+          : data['caption']?['text'] as String? ??
+              (captionEdges is List && captionEdges.isNotEmpty ? (captionEdges.first['node']?['text'] as String?) : null);
+      return (urls: mediaUrls, caption: caption);
     } catch (e) {
       debugPrint('Error fetching from RapidAPI: $e');
       rethrow;
     }
   }
 
+  /// The folder that holds every saved item's media files.
+  static Future<Directory> libraryDir() async {
+    final base = Platform.isWindows
+        ? await getApplicationSupportDirectory()
+        : await getApplicationDocumentsDirectory();
+    return Directory('${base.path}/reelary_downloads').create(recursive: true);
+  }
+
   /// Downloads a file from URL and saves it locally
   Future<String> _downloadFile(String url, int index) async {
     try {
-      // Get the application directory based on platform
-      final Directory directory;
-      if (Platform.isWindows) {
-        directory = await getApplicationSupportDirectory();
-      } else {
-        directory = await getApplicationDocumentsDirectory();
-      }
-      final downloadsDir = Directory('${directory.path}/reelary_downloads');
-
-      // Create downloads directory if it doesn't exist
-      if (!await downloadsDir.exists()) {
-        await downloadsDir.create(recursive: true);
-      }
-
+      final downloadsDir = await libraryDir();
       debugPrint('Downloading file from: $url');
 
       // Download the file

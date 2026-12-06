@@ -1,20 +1,24 @@
 import 'dart:io';
 import 'package:path/path.dart';
 
-import '../data/database_helper.dart';
-import '../models/recipe.dart';
+import '../models/item.dart';
 import 'cooklang.dart';
+import 'ingest.dart';
 
 String _safeName(String s, String fallback) {
   final cleaned = s.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
   return cleaned.isEmpty ? fallback : cleaned;
 }
 
-Future<int> exportRecipesToDirectory(String dir, List<Recipe> recipes) async {
+/// Writes one folder per item with a recipe, holding one .cook file per
+/// variation. Returns how many recipes were written.
+Future<int> exportRecipesToDirectory(String dir, List<Item> items) async {
   final usedFolders = <String>{};
   var count = 0;
-  for (final recipe in recipes) {
-    final base = _safeName(recipe.title, 'Recipe');
+  for (final item in items) {
+    final recipe = item.recipe;
+    if (recipe == null) continue;
+    final base = _safeName(item.title, 'Recipe');
     var folderName = base;
     var n = 2;
     while (usedFolders.contains(folderName)) {
@@ -26,10 +30,7 @@ Future<int> exportRecipesToDirectory(String dir, List<Recipe> recipes) async {
     await folder.create(recursive: true);
 
     final usedFiles = <String>{};
-    final variations = recipe.variations.isEmpty
-        ? [RecipeVariation(name: 'Original', ingredients: [], steps: [])]
-        : recipe.variations;
-    for (final v in variations) {
+    for (final v in recipe.variations) {
       final vBase = _safeName(v.name, 'Original');
       var fileName = vBase;
       var m = 2;
@@ -40,9 +41,12 @@ Future<int> exportRecipesToDirectory(String dir, List<Recipe> recipes) async {
 
       final text = writeCooklang(
         meta: {
-          'title': recipe.title,
+          'title': item.title,
           'variation': v.name,
-          if (recipe.reelId != null) 'reel_id': recipe.reelId!,
+          'category': recipe.category,
+          'servings': recipe.servings,
+          if (item.origin != null) 'origin': item.origin!,
+          if (item.sourceUrl != null) 'source': item.sourceUrl!,
         },
         steps: v.steps,
         ingredients: v.ingredients,
@@ -54,49 +58,48 @@ Future<int> exportRecipesToDirectory(String dir, List<Recipe> recipes) async {
   return count;
 }
 
+/// Reads .cook files, one per variation, as an item with only a recipe.
+/// Without an `origin` in the metadata, the title is the origin, so
+/// importing the same recipe twice is refused.
+Future<Item> readCooklangItem(List<String> paths) async {
+  final files = [...paths]..sort();
+  final meta = <String, String>{};
+  final variations = <Variation>[];
+  for (final path in files) {
+    final doc = parseCooklang(await File(path).readAsString());
+    doc.meta.forEach((k, v) {
+      if (v.isNotEmpty) meta.putIfAbsent(k, () => v);
+    });
+    variations.add(Variation(
+      name: doc.meta['variation'] ?? (files.length == 1 ? 'Original' : basenameWithoutExtension(path)),
+      ingredients: doc.ingredients,
+      steps: doc.steps,
+    ));
+  }
+  final title = meta['title'] ?? (files.length == 1 ? basenameWithoutExtension(files.single) : basename(dirname(files.first)));
+  return Item(
+    title: title,
+    createdAt: DateTime.now(),
+    origin: meta['origin'] ?? 'cook:$title',
+    sourceUrl: meta['source'],
+    recipe: Recipe(category: meta['category'] ?? '', servings: meta['servings'] ?? '', variations: variations),
+  );
+}
+
+/// Imports each subfolder of [dir] that holds .cook files as one recipe, and
+/// returns how many were new.
 Future<int> importRecipesFromDirectory(String dir) async {
-  final existing = await DatabaseHelper.instance.readAllRecipes();
   var count = 0;
   await for (final entry in Directory(dir).list()) {
     if (entry is! Directory) continue;
-    final files = await entry
-        .list()
-        .where((f) => f is File && f.path.endsWith('.cook'))
-        .cast<File>()
-        .toList();
+    final files = await entry.list().where((f) => f is File && f.path.endsWith('.cook')).map((f) => f.path).toList();
     if (files.isEmpty) continue;
-    files.sort((a, b) => a.path.compareTo(b.path));
-
-    String? title;
-    String? reelId;
-    final variations = <RecipeVariation>[];
-    for (final file in files) {
-      final doc = parseCooklang(await file.readAsString());
-      title ??= doc.meta['title'];
-      final r = doc.meta['reel_id'];
-      if (reelId == null && r != null && r.isNotEmpty) reelId = r;
-      variations.add(RecipeVariation(
-        name: doc.meta['variation'] ?? basenameWithoutExtension(file.path),
-        ingredients: doc.ingredients,
-        steps: doc.steps,
-      ));
+    try {
+      await importItem(files);
+      count++;
+    } on AlreadySaved {
+      continue;
     }
-
-    final recipeTitle = title ?? basename(entry.path);
-    final duplicate = reelId != null
-        ? existing.any((r) => r.reelId == reelId)
-        : existing.any((r) => r.title == recipeTitle);
-    if (duplicate) continue;
-
-    final created = await DatabaseHelper.instance.create(Recipe(
-      title: recipeTitle,
-      videoUrl: '',
-      variations: variations,
-      dateCreated: DateTime.now(),
-      reelId: reelId,
-    ));
-    existing.add(created);
-    count++;
   }
   return count;
 }

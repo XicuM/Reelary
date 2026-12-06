@@ -1,24 +1,18 @@
-import 'package:geocoding/geocoding.dart' as geo;
 import 'package:flutter/foundation.dart';
-import '../models/location.dart';
+import 'package:geocoding/geocoding.dart' as geo;
+
+import '../models/item.dart';
 
 class GeocodingService {
-  Future<Location?> getLocationFromAddress(String address) async {
+  /// [place] with coordinates, or null when it cannot be found (or the
+  /// platform has no geocoder, as on desktop).
+  Future<Place?> locate(Place place) async {
+    final query = [place.name, place.address, place.city, place.country].where((s) => s.isNotEmpty).join(', ');
     try {
-      final locations = await geo.locationFromAddress(address);
-      if (locations.isNotEmpty) {
-        final first = locations.first;
-        return Location(
-          name: address,
-          address: address,
-          latitude: first.latitude,
-          longitude: first.longitude,
-        );
-      }
+      final found = await geo.locationFromAddress(query);
+      if (found.isNotEmpty) return place.withCoordinates(found.first.latitude, found.first.longitude);
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Error geocoding address: $e');
-      }
+      debugPrint('Could not geocode "$query": $e');
     }
     return null;
   }
