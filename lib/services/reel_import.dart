@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,10 +10,13 @@ import 'gemini_service.dart';
 import 'media_service.dart';
 import 'video_service.dart';
 
+Future<void> _queue = Future.value();
+
 /// Downloads a post, lets Gemini choose recipe or place, and saves it.
 ///
 /// [asPlace] forces the type. [replaceExisting] swaps an item already saved
 /// from the same post, keeping [folderId] on the new one.
+/// Imports run one at a time, in the order they were requested.
 Future<void> importReel({
   required String url,
   required RecipeProvider recipes,
@@ -21,6 +25,11 @@ Future<void> importReel({
   bool replaceExisting = false,
   int? folderId,
 }) async {
+  final previous = _queue;
+  final done = Completer<void>();
+  _queue = done.future;
+  await previous;
+
   final bg = BackgroundProcessingService();
   await bg.startService();
   try {
@@ -93,13 +102,16 @@ Future<void> importReel({
       saveAsPlace = await GeminiService().isPlaceContent(mediaPaths);
     }
 
+    final oldRecipe = replaceExisting && recipeExists
+        ? await DatabaseHelper.instance.getRecipeByReelId(reelId)
+        : null;
+    final oldPlace = replaceExisting && placeExists
+        ? await DatabaseHelper.instance.getPlaceByReelId(reelId)
+        : null;
+
+    // The new item is saved before the old one is removed, so a failed
+    // Gemini call leaves the existing item in place.
     if (saveAsPlace) {
-      if (replaceExisting && placeExists) {
-        final existingPlace = await DatabaseHelper.instance.getPlaceByReelId(reelId);
-        if (existingPlace?.id != null) {
-          await places.deletePlace(existingPlace!.id!);
-        }
-      }
       await places.savePrepared(
         url: url,
         reelId: reelId,
@@ -109,20 +121,10 @@ Future<void> importReel({
         thumbnailPath: thumbnailPath,
         thumbnailData: thumbnailData,
         folderId: folderId,
+        replaceId: oldPlace?.id,
       );
-      if (replaceExisting && recipeExists) {
-        final existing = await DatabaseHelper.instance.getRecipeByReelId(reelId);
-        if (existing?.id != null) {
-          await recipes.deleteRecipe(existing!.id!);
-        }
-      }
+      if (oldRecipe?.id != null) await recipes.deleteRecipe(oldRecipe!.id!);
     } else {
-      if (replaceExisting && recipeExists) {
-        final existingRecipe = await DatabaseHelper.instance.getRecipeByReelId(reelId);
-        if (existingRecipe?.id != null) {
-          await recipes.deleteRecipe(existingRecipe!.id!);
-        }
-      }
       await recipes.savePrepared(
         url: url,
         reelId: reelId,
@@ -132,13 +134,9 @@ Future<void> importReel({
         thumbnailPath: thumbnailPath,
         thumbnailData: thumbnailData,
         folderId: folderId,
+        replaceId: oldRecipe?.id,
       );
-      if (replaceExisting && placeExists) {
-        final existing = await DatabaseHelper.instance.getPlaceByReelId(reelId);
-        if (existing?.id != null) {
-          await places.deletePlace(existing!.id!);
-        }
-      }
+      if (oldPlace?.id != null) await places.deletePlace(oldPlace!.id!);
     }
 
     bg.updateNotification(
@@ -157,5 +155,6 @@ Future<void> importReel({
     await Future.delayed(const Duration(seconds: 4));
   } finally {
     await bg.stopService();
+    done.complete();
   }
 }

@@ -30,6 +30,7 @@ class MediaService {
       'Example: https://www.instagram.com/reel/ABC123/ or https://www.tiktok.com/@user/video/123';
 
   final http.Client _client;
+  static const _timeout = Duration(seconds: 60);
 
   MediaService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -58,8 +59,8 @@ class MediaService {
 
       // Step 2: Download the files
       final List<String> downloadedPaths = [];
-      for (final url in mediaUrls) {
-        final path = await _downloadFile(url);
+      for (var i = 0; i < mediaUrls.length; i++) {
+        final path = await _downloadFile(mediaUrls[i], i);
         downloadedPaths.add(path);
       }
 
@@ -76,7 +77,7 @@ class MediaService {
   Future<List<String>> _getTikTokMediaUrls(String tiktokUrl) async {
     final uri = Uri.parse('https://www.tikwm.com/api/')
         .replace(queryParameters: {'url': tiktokUrl, 'hd': '1'});
-    final response = await _client.get(uri);
+    final response = await _client.get(uri).timeout(_timeout);
 
     if (response.statusCode != 200) {
       throw Exception(
@@ -127,7 +128,7 @@ class MediaService {
           'X-RapidAPI-Key': rapidApiKey,
           'X-RapidAPI-Host': _rapidApiHost,
         },
-      );
+      ).timeout(_timeout);
 
       if (response.statusCode != 200) {
         throw Exception(
@@ -242,7 +243,7 @@ class MediaService {
   }
 
   /// Downloads a file from URL and saves it locally
-  Future<String> _downloadFile(String url) async {
+  Future<String> _downloadFile(String url, int index) async {
     try {
       // Get the application directory based on platform
       final Directory directory;
@@ -267,7 +268,7 @@ class MediaService {
           'User-Agent':
               'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.120 Mobile Safari/537.36',
         },
-      );
+      ).timeout(_timeout);
 
       if (response.statusCode != 200) {
         throw Exception('Failed to download file: ${response.statusCode}');
@@ -279,7 +280,7 @@ class MediaService {
       final isVideo = url.contains('.mp4') ||
           (response.headers['content-type'] ?? '').startsWith('video/');
       final extension = isVideo ? '.mp4' : '.jpg';
-      final filename = 'video_$timestamp$extension';
+      final filename = 'video_${timestamp}_$index$extension';
       final filePath = '${downloadsDir.path}/$filename';
 
       // Save to file

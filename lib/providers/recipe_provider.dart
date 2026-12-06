@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import '../models/recipe.dart';
 import '../models/folder.dart';
@@ -63,6 +64,7 @@ class RecipeProvider with ChangeNotifier {
     required String? thumbnailPath,
     required Uint8List? thumbnailData,
     int? folderId,
+    int? replaceId,
   }) async {
     BackgroundProcessingService().updateNotification(
       title: 'Saving post',
@@ -76,6 +78,7 @@ class RecipeProvider with ChangeNotifier {
       videoUrl: url,
     );
 
+    if (replaceId != null) await deleteRecipe(replaceId);
     await DatabaseHelper.instance.create(recipe.copyWith(
       reelId: reelId,
       screenshotPath: thumbnailPath,
@@ -98,7 +101,13 @@ class RecipeProvider with ChangeNotifier {
   }
 
   Future<void> deleteRecipe(int id) async {
+    final recipe = await DatabaseHelper.instance.readRecipe(id);
     await DatabaseHelper.instance.delete(id);
+    for (final path in [recipe?.videoPath, recipe?.screenshotPath, ...?recipe?.mediaPaths]) {
+      if (path == null) continue;
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    }
     await loadRecipes(silent: true);
   }
 

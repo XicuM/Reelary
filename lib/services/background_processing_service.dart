@@ -105,6 +105,9 @@ class BackgroundProcessingService {
 
     final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
         FlutterLocalNotificationsPlugin();
+    await flutterLocalNotificationsPlugin.initialize(const InitializationSettings(
+      android: AndroidInitializationSettings('ic_bg_service_small'),
+    ));
 
     service.on('stopService').listen((event) {
       service.stopSelf();

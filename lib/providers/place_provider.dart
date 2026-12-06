@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import '../models/place.dart';
-import '../models/folder.dart';
 import '../models/tag.dart';
 import '../data/database_helper.dart';
 import '../services/gemini_service.dart';
@@ -14,13 +13,11 @@ import '../services/background_processing_service.dart';
 
 class PlaceProvider with ChangeNotifier {
   List<Place> _places = [];
-  List<RecipeFolder> _folders = [];
   List<PlaceTag> _tags = [];
   bool _isLoading = false;
   String? _error;
 
   List<Place> get places => _places;
-  List<RecipeFolder> get folders => _folders;
   List<PlaceTag> get tags => _tags;
   bool get isLoading => _isLoading;
   String? get error => _error;
@@ -32,18 +29,7 @@ class PlaceProvider with ChangeNotifier {
 
   PlaceProvider() {
     loadPlaces();
-    loadFolders();
     loadTags();
-  }
-
-  Future<void> loadFolders() async {
-    try {
-      _folders = await DatabaseHelper.instance.readAllFolders();
-      notifyListeners();
-    } catch (e) {
-      _error = e.toString();
-      notifyListeners();
-    }
   }
 
   Future<void> loadTags() async {
@@ -102,6 +88,7 @@ class PlaceProvider with ChangeNotifier {
     required String? thumbnailPath,
     required Uint8List? thumbnailData,
     int? folderId,
+    int? replaceId,
   }) async {
     final bgService = BackgroundProcessingService();
     bgService.updateNotification(
@@ -138,17 +125,16 @@ class PlaceProvider with ChangeNotifier {
     }
     place = place.copyWith(locations: geocodedLocations);
 
-    final matchingTag = _tags.cast<PlaceTag?>().firstWhere(
-          (tag) => tag!.name == suggestedTag,
-          orElse: () => _tags.isEmpty ? null : _tags.first,
-        );
+    final matchingTags = (await DatabaseHelper.instance.readAllTags())
+        .where((tag) => tag.name == suggestedTag);
 
+    if (replaceId != null) await deletePlace(replaceId);
     await DatabaseHelper.instance.createPlace(place.copyWith(
       reelId: reelId,
       screenshotPath: thumbnailPath,
       videoPath: isVideo ? mainMediaPath : null,
       dateCreated: DateTime.now(),
-      tagIds: matchingTag?.id != null ? [matchingTag!.id!] : [],
+      tagIds: matchingTags.isEmpty ? [] : [matchingTags.first.id!],
       thumbnailData: thumbnailData,
       mediaPaths: mediaPaths,
       folderId: folderId,
@@ -170,7 +156,13 @@ class PlaceProvider with ChangeNotifier {
 
   Future<void> deletePlace(int id) async {
     try {
+      final place = await DatabaseHelper.instance.readPlace(id);
       await DatabaseHelper.instance.deletePlace(id);
+      for (final path in [place?.videoPath, place?.screenshotPath, ...?place?.mediaPaths]) {
+        if (path == null) continue;
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
       await loadPlaces(silent: true);
     } catch (e) {
       _error = e.toString();
@@ -254,39 +246,6 @@ class PlaceProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  // Folder management (same as recipe provider, but for places)
-  Future<void> createFolder(RecipeFolder folder) async {
-    try {
-      await DatabaseHelper.instance.createFolder(folder);
-      await loadFolders();
-      _error = null;
-    } catch (e) {
-      _error = e.toString();
-    }
-    notifyListeners();
-  }
-
-  Future<void> updateFolder(RecipeFolder folder) async {
-    try {
-      await DatabaseHelper.instance.updateFolder(folder);
-      await loadFolders();
-      _error = null;
-    } catch (e) {
-      _error = e.toString();
-    }
-    notifyListeners();
-  }
-
-  Future<void> deleteFolder(int id) async {
-    try {
-      await DatabaseHelper.instance.deleteFolder(id);
-      await loadFolders();
-      await loadPlaces(silent: true);
-    } catch (e) {
-      _error = e.toString();
-    }
-    notifyListeners();
-  }
   Future<void> regenerateThumbnail(int id) async {
     try {
       final place = _places.firstWhere((p) => p.id == id);
