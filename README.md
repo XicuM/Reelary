@@ -14,17 +14,19 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
 - ✨ **Auto or chosen type**: Gemini fills every section it clearly finds, or only the type you pick when saving
 - 🗺️ **Map view**: Switch any list to a map that keeps your search, collection and place-kind filters, and opens where you are when you have saved places nearby
 - 📁 **Collections**: Group items into emoji collections; an item can be in several
-- 🎨 **Material Design 3**: Modern, beautiful UI with dark mode support
+- 🎨 **Your colours**: Light, dark or system mode, and an accent picked in Settings; otherwise it follows Material You on Android or the current Omarchy theme on Linux, live
 - ✅ **Tick things off**: Recipe steps, workout exercises, and books or films you have finished
 - 📅 **Events**: Add saved events to your calendar
+- ↩️ **Undo**: Deleting an item or collection, or removing a section, can be undone from the message that follows
 - 💾 **Local Storage**: All data stored locally with SQLite
-- 🌙 **Dark Mode**: Automatic theme switching based on system preferences
 
 ## Setup Instructions
 
 ### Prerequisites
 
-**Required:** RapidAPI Instagram Downloader API - For downloading Instagram videos cross-platform
+**Required:** A Gemini API key, to read posts
+
+**Instagram only:** RapidAPI Instagram Downloader API - For downloading Instagram videos cross-platform
 
 **TikTok:** No key needed — downloaded via the free [tikwm.com](https://www.tikwm.com) API (rate-limited to ~1 request/second)
 
@@ -102,9 +104,11 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
 ### Saving
 -   **Share to App**: Share an Instagram Reel, a TikTok video, photos, videos or .cook files to Reelary, choose a type (or leave it on Auto) and tap Save
 -   **Add button**: Paste a link (the paste button fills it from your clipboard), or pick photos, videos or .cook files
--   **Read again**: Re-run Gemini on an item's saved media, for everything or one type only
+-   **Read again**: From an item's ⋮ menu, re-run Gemini on its saved media, for everything or one type only
+-   **Failed saves**: Stay on screen with Retry until you dismiss them
 
 ### Browsing
 -   **Filters**: Chips for each kind of section saved, with a second row by meal type, city, workout focus, kind of title, or upcoming/past events
 -   **Search**: Looks through titles, ingredients, places, titles and the transcript
 -   **Editing**: Edit, remove or add any section; recipes are edited as Cooklang text
+-   **Item menus**: The ⋮ on a library card adds the item to collections or deletes it
