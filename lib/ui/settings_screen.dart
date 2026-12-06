@@ -1,4 +1,7 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../data/database_helper.dart';
+import '../services/cooklang_files.dart';
 import '../services/database_service.dart';
 import '../services/settings_service.dart';
 
@@ -87,6 +90,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _importDatabase(BuildContext context) async {
     await DatabaseService.importDatabase(context);
+  }
+
+  Future<void> _exportCooklang() async {
+    try {
+      final dir = await FilePicker.platform.getDirectoryPath();
+      if (dir == null) return;
+      final recipes = await DatabaseHelper.instance.readAllRecipes();
+      final count = await exportRecipesToDirectory(dir, recipes);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Exported $count recipes as Cooklang files.'), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error exporting Cooklang: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _importCooklang() async {
+    try {
+      final dir = await FilePicker.platform.getDirectoryPath();
+      if (dir == null) return;
+      final count = await importRecipesFromDirectory(dir);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Imported $count new recipes.'), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error importing Cooklang: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   @override
@@ -288,6 +330,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     onPressed: () => _importDatabase(context),
                                     icon: const Icon(Icons.download_for_offline),
                                     label: const Text('Import'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Export recipes as Cooklang files, one folder per recipe with one .cook file per variation. Import reads the same layout.',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: _exportCooklang,
+                                    icon: const Icon(Icons.upload_file),
+                                    label: const Text('Export Cooklang'),
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: _importCooklang,
+                                    icon: const Icon(Icons.download_for_offline),
+                                    label: const Text('Import Cooklang'),
                                   ),
                                 ),
                               ],
