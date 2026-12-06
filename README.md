@@ -10,13 +10,13 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
 
 ## ✨ Features
 
-- 📱 **Extract Recipes & Places**: Convert Instagram Reels and TikTok videos into structured recipes or place recommendations
-- 🗺️ **Interactive Maps**: View locations on Google Maps with markers and navigation
-- 🏷️ **Smart Categorization**: Automatic AI tagging for places (Restaurant, Travel Spot, Activities, Nature)
-- 📁 **Folder Organization**: Organize recipes and places with customizable emoji folders
+- 📱 **One library for everything**: Each saved post is one item that can hold a recipe, places, a workout, events, and books/films/music/games
+- ✨ **Auto or chosen type**: Gemini fills every section it clearly finds, or only the type you pick when saving
+- 🗺️ **Interactive Maps**: View all saved places on Google Maps with navigation
+- 📁 **Collections**: Group items into emoji collections; an item can be in several
 - 🎨 **Material Design 3**: Modern, beautiful UI with dark mode support
-- ✅ **Interactive Cooking**: Check off recipe steps as you cook
-- 📍 **Location Management**: Multiple locations per place with GPS coordinates and addresses
+- ✅ **Tick things off**: Recipe steps, workout exercises, and books or films you have finished
+- 📅 **Events**: Add saved events to your calendar
 - 💾 **Local Storage**: All data stored locally with SQLite
 - 🌙 **Dark Mode**: Automatic theme switching based on system preferences
 
@@ -37,7 +37,7 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
     ```
 
 2.  **Configure Android Manifest**
-    The app uses the `receive_sharing_intent` package to handle shared URLs from Instagram.
+    The app uses the `receive_sharing_intent` package to handle shared Instagram/TikTok links, images, videos and .cook files.
     After running `flutter create .`, check `android/app/src/main/AndroidManifest.xml`.
     Ensure the following `<intent-filter>` is present inside the `<activity>` tag:
 
@@ -96,15 +96,12 @@ Reelary is a Flutter app to extract recipes and places from Instagram Reels and 
 
 ## How to Use
 
-### Recipes
--   **Share to App**: Share an Instagram Reel or TikTok video directly to Reelary
--   **Paste URL**: Manually paste a Reel URL
--   **Gemini Extraction**: Uses Gemini 3.5 Flash-Lite to analyze the video and extract ingredients and steps
--   **Recipe Storage**: Saves recipes locally with interactive cooking mode
+### Saving
+-   **Share to App**: Share an Instagram Reel, a TikTok video, photos, videos or .cook files to Reelary, choose a type (or leave it on Auto) and tap Save
+-   **Add button**: Paste a link (one on your clipboard is filled in), or pick photos, videos or .cook files
+-   **Read again**: Re-run Gemini on an item's saved media, for everything or one type only
 
-### Places
--   **Extract Places**: AI identifies locations, addresses, and categories from travel/food Reels
--   **View on Map**: Interactive Google Maps view with markers for each location
--   **Smart Tags**: Automatically categorized into Restaurant, Travel Spot, Activities, or Nature
--   **Navigate**: Direct navigation links to Google Maps for each location
--   **Share**: Share place details with Google Maps links included
+### Browsing
+-   **Filters**: Chips for each kind of section saved, with a second row by meal type, city, workout focus, kind of title, or upcoming/past events
+-   **Search**: Looks through titles, ingredients, places, titles and the transcript
+-   **Editing**: Edit, remove or add any section; recipes are edited as Cooklang text
