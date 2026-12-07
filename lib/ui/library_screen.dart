@@ -524,7 +524,7 @@ class _LibraryState extends State<_Library> {
             ],
           ),
         ),
-      if (hasPlaces || (!map && sections.length > 1))
+      if (library.loaded && inCollection.isNotEmpty)
         Row(
           children: [
             Expanded(
@@ -541,6 +541,7 @@ class _LibraryState extends State<_Library> {
                     ),
               ]),
             ),
+            if (!map) _sortMenu(ItemSort.values, library.itemSort, (s) => s.label, library.setItemSort),
             if (hasPlaces)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
@@ -650,6 +651,18 @@ class _LibraryState extends State<_Library> {
       );
 }
 
+/// The sort button: a menu of [values] with [current] ticked.
+Widget _sortMenu<T>(List<T> values, T current, String Function(T) label, ValueChanged<T> onSelected) =>
+    PopupMenuButton<T>(
+      tooltip: 'Sort by',
+      icon: const Icon(Icons.sort),
+      initialValue: current,
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        for (final v in values) CheckedPopupMenuItem(value: v, checked: v == current, child: Text(label(v))),
+      ],
+    );
+
 /// Too short to keep the search and filters in view, as a phone on its side:
 /// they scroll away with the grid instead.
 bool _short(BuildContext context) => MediaQuery.sizeOf(context).height < 500;
@@ -697,6 +710,13 @@ class _Collections extends StatelessWidget {
     final short = _short(context);
     return LayoutBuilder(
       builder: (context, constraints) {
+        final sort = Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: _sortMenu(CollectionSort.values, library.collectionSort, (s) => s.label, library.setCollectionSort),
+          ),
+        );
         final grid = SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
           sliver: SliverGrid.builder(
@@ -706,9 +726,14 @@ class _Collections extends StatelessWidget {
           ),
         );
         return short
-            ? CustomScrollView(slivers: [if (header != null) SliverToBoxAdapter(child: header), grid])
+            ? CustomScrollView(slivers: [
+                if (header != null) SliverToBoxAdapter(child: header),
+                SliverToBoxAdapter(child: sort),
+                grid,
+              ])
             : Column(children: [
                 if (header != null) header!,
+                sort,
                 Expanded(child: CustomScrollView(slivers: [grid]))
               ]);
       },
