@@ -5,9 +5,10 @@ import '../services/cooklang_files.dart';
 import '../services/settings_service.dart';
 import '../services/theme_service.dart';
 import 'actions.dart';
+import 'brand_mark.dart';
 
 const _accents = [
-  Colors.deepOrange,
+  ThemeService.fallbackSeed,
   Colors.red,
   Colors.pink,
   Colors.purple,
@@ -216,6 +217,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     label: const Text('Import'),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 32),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ReelaryMark(size: 20, color: theme.colorScheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Text('Reelary', style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               ],
             ),
           ],

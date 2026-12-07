@@ -11,6 +11,7 @@ import '../providers/library_provider.dart';
 import '../services/settings_service.dart';
 import 'actions.dart';
 import 'add_sheet.dart';
+import 'brand_mark.dart';
 import 'item_screen.dart';
 import 'map_screen.dart';
 import 'processing_overlay.dart';
@@ -274,16 +275,20 @@ Widget _brand(BuildContext context, Widget child) {
   );
 }
 
-/// Reelary's name, in the app's colours.
+/// Reelary's name and mark, in the app's colours.
 class _Wordmark extends StatelessWidget {
   const _Wordmark();
 
   @override
   Widget build(BuildContext context) => _brand(
         context,
-        const Text(
-          'Reelary',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: -0.5, fontStyle: FontStyle.italic),
+        const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ReelaryMark(size: 22),
+            SizedBox(width: 8),
+            Text('Reelary', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
+          ],
         ),
       );
 }
@@ -600,10 +605,22 @@ class _LibraryState extends State<_Library> {
                                       'Tap + to save something straight into it.'
                                     )
                                   : (
-                                      '🔖',
+                                      '',
                                       'Nothing saved yet',
                                       'Share a reel to Reelary from Instagram or TikTok, or tap +.'
                                     ),
+                          badge: inCollection.isEmpty && collection == null
+                              ? Container(
+                                  width: 72,
+                                  height: 72,
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primaryContainer,
+                                    borderRadius: BorderRadius.circular(24),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: ReelaryMark(size: 38, color: theme.colorScheme.onPrimaryContainer),
+                                )
+                              : null,
                         )
                       : LayoutBuilder(
                           builder: (context, constraints) => GridView.builder(
@@ -640,7 +657,7 @@ bool _short(BuildContext context) => MediaQuery.sizeOf(context).height < 500;
 /// Wide enough for a sidebar with the search and the tabs.
 bool _wide(BuildContext context) => MediaQuery.sizeOf(context).width >= 840;
 
-Widget _empty(ThemeData theme, (String, String, String) message) {
+Widget _empty(ThemeData theme, (String, String, String) message, {Widget? badge}) {
   final (emoji, title, body) = message;
   return Center(
     child: Padding(
@@ -648,7 +665,7 @@ Widget _empty(ThemeData theme, (String, String, String) message) {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(emoji, style: const TextStyle(fontSize: 48)),
+          badge ?? Text(emoji, style: const TextStyle(fontSize: 48)),
           const SizedBox(height: 12),
           Text(title, style: theme.textTheme.titleLarge),
           const SizedBox(height: 8),

@@ -11,7 +11,7 @@ class ThemeService extends ChangeNotifier {
   ThemeService._();
   static final instance = ThemeService._();
 
-  static const fallbackSeed = Colors.deepOrange;
+  static const fallbackSeed = Color(0xFFE06D53);
 
   Color? _picked;
   ThemeMode _mode = ThemeMode.system;
