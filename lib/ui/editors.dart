@@ -338,7 +338,6 @@ class _EditorState extends State<_Editor> {
             : null,
         decoration: InputDecoration(
           labelText: f.label,
-          border: const OutlineInputBorder(),
           alignLabelWithHint: f.multiline,
           prefixIcon: f.date ? const Icon(Icons.calendar_today_outlined) : (f.icon == null ? null : Icon(f.icon)),
           helperText: f.hint.isEmpty ? null : f.hint,
@@ -410,14 +409,8 @@ class _EditorState extends State<_Editor> {
           ..._fields(widget.headerFields, _header),
           if (widget.headerFields.isNotEmpty && widget.entryFields.isNotEmpty) const SizedBox(height: 8),
           for (var i = 0; i < _entries.length; i++)
-            Card(
+            Card.outlined(
               margin: const EdgeInsets.only(bottom: 12),
-              color: Colors.transparent,
-              // The app's card theme has no border: draw one to set entries apart.
-              shape: RoundedRectangleBorder(
-                side: BorderSide(color: theme.colorScheme.outlineVariant),
-                borderRadius: BorderRadius.circular(16),
-              ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
                 child: Column(

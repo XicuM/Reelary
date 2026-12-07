@@ -303,8 +303,7 @@ class _AddButton extends StatelessWidget {
   Widget build(BuildContext context) => FloatingActionButton(
         tooltip: tooltip,
         onPressed: onPressed,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add, size: 32),
+        child: const Icon(Icons.add),
       );
 }
 
@@ -865,12 +864,16 @@ class _CollectionCard extends StatelessWidget {
         onSelected: (v) =>
             v == 'edit' ? editCollection(context, collection) : deleteCollectionWithUndo(context, collection),
         itemBuilder: (_) => [
-          const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit'))),
+          const PopupMenuItem(
+              value: 'edit',
+              child: Row(children: [Icon(Icons.edit_outlined), SizedBox(width: 12), Text('Edit')])),
           PopupMenuItem(
               value: 'delete',
-              child: ListTile(
-                  leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
-                  title: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)))),
+              child: Row(children: [
+                Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                const SizedBox(width: 12),
+                Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ])),
         ],
       ),
     );
@@ -970,12 +973,18 @@ class _ItemCard extends StatelessWidget {
         itemBuilder: (_) => [
           const PopupMenuItem(
               value: 'collections',
-              child: ListTile(leading: Icon(Icons.collections_bookmark_outlined), title: Text('Collections…'))),
+              child: Row(children: [
+                Icon(Icons.collections_bookmark_outlined),
+                SizedBox(width: 12),
+                Text('Collections…'),
+              ])),
           PopupMenuItem(
               value: 'delete',
-              child: ListTile(
-                  leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
-                  title: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)))),
+              child: Row(children: [
+                Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                const SizedBox(width: 12),
+                Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ])),
         ],
       ),
     );

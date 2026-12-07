@@ -23,6 +23,7 @@ class ThemeService extends ChangeNotifier {
   /// The accent picked in Settings; null follows the system's.
   Color? get picked => _picked;
   ThemeMode get mode => _picked == null && _mode == ThemeMode.system ? _omarchyMode ?? _mode : _mode;
+  ThemeMode get selectedMode => _mode;
 
   /// Omarchy's accent on Linux, null elsewhere or without an Omarchy theme.
   Color? get omarchyAccent => _omarchyAccent;

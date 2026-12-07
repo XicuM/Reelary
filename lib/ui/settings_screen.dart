@@ -128,15 +128,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final theme = Theme.of(context);
     final appearance = ThemeService.instance;
     return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
+        top: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             if (_isLoading) const LinearProgressIndicator(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
-              child: Text('Settings', style: theme.textTheme.headlineSmall),
-            ),
             Text('Appearance', style: theme.textTheme.titleMedium),
             const SizedBox(height: 12),
             ListenableBuilder(
@@ -150,7 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ButtonSegment(value: ThemeMode.light, label: Text('Light'), icon: Icon(Icons.light_mode)),
                       ButtonSegment(value: ThemeMode.dark, label: Text('Dark'), icon: Icon(Icons.dark_mode)),
                     ],
-                    selected: {appearance.mode},
+                    selected: {appearance.selectedMode},
                     onSelectionChanged: (s) => appearance.setMode(s.first),
                   ),
                   const SizedBox(height: 12),
@@ -166,7 +164,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       for (final color in _accents)
                         IconButton.filled(
                           style: IconButton.styleFrom(backgroundColor: color),
-                          icon: Icon(Icons.check, color: appearance.picked == color ? Colors.white : Colors.transparent),
+                          icon: Icon(
+                            Icons.check,
+                            color: appearance.picked == color
+                                ? (ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.black)
+                                : Colors.transparent,
+                          ),
                           onPressed: () => appearance.setSeed(color),
                         ),
                     ],

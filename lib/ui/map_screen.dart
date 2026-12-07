@@ -1,3 +1,4 @@
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -109,9 +110,9 @@ class _PlacesMapState extends State<PlacesMap> {
                     height: 18,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Colors.blue,
+                        color: theme.colorScheme.primary,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 3),
+                        border: Border.all(color: theme.colorScheme.surface, width: 3),
                       ),
                     ),
                   ),
@@ -123,7 +124,11 @@ class _PlacesMapState extends State<PlacesMap> {
                     alignment: Alignment.topCenter,
                     child: GestureDetector(
                       onTap: () => setState(() => _selected = pins[i]),
-                      child: Icon(Icons.location_on, size: 40, color: _color(pins[i].place.kind)),
+                      child: Icon(
+                        Icons.location_on,
+                        size: 40,
+                        color: _color(pins[i].place.kind).harmonizeWith(theme.colorScheme.primary),
+                      ),
                     ),
                   ),
               ],
@@ -139,7 +144,8 @@ class _PlacesMapState extends State<PlacesMap> {
             // Clear of the + button.
             bottom: 88,
             child: Card(
-              elevation: 8,
+              elevation: 3,
+              color: theme.colorScheme.surfaceContainerHigh,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(

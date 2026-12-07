@@ -58,6 +58,7 @@ class ProcessingOverlay extends StatelessWidget {
                       if (state.isError) ...[
                         if (state.onRetry != null)
                           TextButton(
+                            style: TextButton.styleFrom(foregroundColor: text),
                             onPressed: () {
                               bg.dismiss();
                               state.onRetry!();

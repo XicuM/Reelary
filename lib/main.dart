@@ -20,18 +20,12 @@ class MyApp extends StatelessWidget {
   static ThemeData _theme(ColorScheme colors) => ThemeData(
         colorScheme: colors,
         useMaterial3: true,
-        cardTheme: const CardThemeData(
+        cardTheme: CardThemeData(
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(16))),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          ),
+          color: colors.surfaceContainerLow,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(16))),
         ),
         inputDecorationTheme: InputDecorationTheme(
-          filled: true,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
       );
@@ -40,7 +34,7 @@ class MyApp extends StatelessWidget {
   /// Omarchy's accent (Linux), else deep orange. With Omarchy's background, dark surfaces blend from it
   /// toward the accent.
   static ColorScheme _scheme(ThemeService t, ColorScheme? system, Brightness brightness) {
-    if (t.picked == null && system != null) return system;
+    if (t.picked == null && system != null) return system.harmonized();
     final seed = t.picked ?? t.omarchyAccent ?? ThemeService.fallbackSeed;
     final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
     final bg = t.omarchyBackground;

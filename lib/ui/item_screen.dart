@@ -132,17 +132,21 @@ class _ItemScreenState extends State<ItemScreen> {
             },
             itemBuilder: (_) => [
               const PopupMenuItem(
-                  value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit details'))),
+                  value: 'edit',
+                  child: Row(children: [Icon(Icons.edit_outlined), SizedBox(width: 12), Text('Edit details')])),
               if (item.media.isNotEmpty && !_busy)
                 const PopupMenuItem(
                     value: 'reread',
-                    child: ListTile(leading: Icon(Icons.auto_awesome_outlined), title: Text('Re-extract…'))),
+                    child:
+                        Row(children: [Icon(Icons.auto_awesome_outlined), SizedBox(width: 12), Text('Re-extract…')])),
               const PopupMenuDivider(),
               PopupMenuItem(
                   value: 'delete',
-                  child: ListTile(
-                      leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
-                      title: Text('Delete item', style: TextStyle(color: theme.colorScheme.error)))),
+                  child: Row(children: [
+                    Icon(Icons.delete_outline, color: theme.colorScheme.error),
+                    const SizedBox(width: 12),
+                    Text('Delete item', style: TextStyle(color: theme.colorScheme.error)),
+                  ])),
             ],
           ),
         ],
@@ -218,13 +222,15 @@ class _ItemScreenState extends State<ItemScreen> {
                                 itemBuilder: (_) => [
                                   const PopupMenuItem(
                                       value: 'edit',
-                                      child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit'))),
+                                      child: Row(
+                                          children: [Icon(Icons.edit_outlined), SizedBox(width: 12), Text('Edit')])),
                                   PopupMenuItem(
                                       value: 'remove',
-                                      child: ListTile(
-                                          leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
-                                          title: Text('Remove section',
-                                              style: TextStyle(color: theme.colorScheme.error)))),
+                                      child: Row(children: [
+                                        Icon(Icons.delete_outline, color: theme.colorScheme.error),
+                                        const SizedBox(width: 12),
+                                        Text('Remove section', style: TextStyle(color: theme.colorScheme.error)),
+                                      ])),
                                 ],
                               ),
                             ],
@@ -271,9 +277,12 @@ class _ItemScreenState extends State<ItemScreen> {
                   ),
                 ),
               if (item.transcript != null || item.caption != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                Card(
+                  margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  clipBehavior: Clip.antiAlias,
                   child: ExpansionTile(
+                    shape: const Border(),
+                    collapsedShape: const Border(),
                     title: const Text('Transcript and caption'),
                     childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     expandedCrossAxisAlignment: CrossAxisAlignment.start,
